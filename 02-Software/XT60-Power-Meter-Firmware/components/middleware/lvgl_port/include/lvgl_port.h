@@ -49,15 +49,27 @@
 #include "esp_lvgl_port.h" /* 官方移植层：lvgl_port_init/lock/unlock、lvgl_port_add_disp */
 #include "lcd_nv3030b.h"
 
-/** 常用字号枚举（按需增减） */
+/** 常用字号枚举（按需增减）
+ *
+ * 字阶规则（v0.6.10 UI 规范化）：按 2/4/6/8 的递进排布，避免出现"32→36→40"
+ * 这种忽大忽小的档位；物理尺寸换算 1px≈0.125mm（1.83″/203PPI）：
+ *   12px≈1.5mm（仅用于角标/次要说明，慎用）
+ *   14px≈1.75mm（次级信息，等价 iOS Caption 2）
+ *   16px≈2.0mm （正文/列表，等价 iOS Footnote）
+ *   20px≈2.5mm （小标题/单位强调）
+ *   24px≈3.0mm （标题/设置页数值）
+ *   28px≈3.5mm （大数值，横屏大数字备用）
+ *   34px≈4.25mm（首页四行大数字，横屏）
+ *   40px≈5.0mm （首页四行大数字，竖屏）
+ */
 typedef enum {
     LVGL_PORT_FONT_12 = 0,
     LVGL_PORT_FONT_14,
     LVGL_PORT_FONT_16,
     LVGL_PORT_FONT_20,
     LVGL_PORT_FONT_24,
-    LVGL_PORT_FONT_32,
-    LVGL_PORT_FONT_36, /* 首页大数字用（36px：4 行 44px 行高内的可读性/宽度平衡点） */
+    LVGL_PORT_FONT_28,
+    LVGL_PORT_FONT_34, /* 首页大数字用（34px：4 行 44px 行高内的可读性/宽度平衡点） */
     LVGL_PORT_FONT_40,
     LVGL_PORT_FONT_MAX,
 } lvgl_port_font_size_t;

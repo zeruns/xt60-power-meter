@@ -14,7 +14,7 @@
 | LVGL 内核 | 9.6（managed_components） | 同一份源码 |
 | 分辨率/色深度 | 284×240，RGB565 | 相同（含 SWAPPED 字节序） |
 | 刷新方式 | PARTIAL 40 行分块 | 相同（flush 缓冲逐字节一致） |
-| 中文字体 | notosc_reg/bold.ttf + tiny_ttf | 同一 TTF、同一 tiny_ttf、同一 7 档字号 |
+| 中文字体 | notosc_reg/bold.ttf + tiny_ttf | 同一 TTF、同一 tiny_ttf、同一 8 档字号（12/14/16/20/24/28/34/40） |
 | 界面代码 | components/services/ui/src | 同一份文件直接编译 |
 | 时钟 | FreeRTOS tick 5ms | 虚拟时钟 5ms（可复现） |
 

@@ -633,17 +633,17 @@ void sim_run_scenes(void)
     shot("14_energy_confirm");
     printf("[diag] 确认框弹出: 取消=%p 确定=%p\n", (void *)find_text("取消"),
            (void *)find_text("确定"));
-    click_text("确定"); /* 确认清零 */
+    click_text("确定"); /* 确认清零（v0.6.10 起为红色"确定"的破坏性确认框） */
     sim_step(350);
-    printf("[diag] 点确定后: 取消=%p 确定=%p\n", (void *)find_text("取消"),
-           (void *)find_text("确定"));
-    shot("15_energy_cleared");
-    click_text("确定"); /* 关闭"已清零"提示 */
-    sim_step(300);
-    printf("[diag] 再点确定后: 确定=%p layer_children=%d clickable=%d\n",
-           (void *)find_text("确定"), (int)lv_obj_get_child_count(lv_layer_top()),
+    /* 【v0.6.10】成功反馈改为轻提示（1.5s 自动消失），不再有"已清零"对话框 */
+    printf("[diag] 点确定后: 取消=%p 确定=%p（应为 NULL：成功反馈已改轻提示）\n",
+           (void *)find_text("取消"), (void *)find_text("确定"));
+    shot("15_energy_cleared"); /* 截到的是屏幕上方那条轻提示 */
+    sim_step(1700);            /* 等轻提示自动消失 */
+    printf("[diag] 轻提示消失后 layer_children=%d clickable=%d\n",
+           (int)lv_obj_get_child_count(lv_layer_top()),
            (int)lv_obj_is_clickable(lv_layer_top()));
-    /* 清场回退：仍有对话框则用"点遮罩"路径关闭（产品实现的另一关闭方式） */
+    /* 清场回退：若仍有对话框（异常路径）用"点遮罩"关闭 */
     for (int i = 0; i < 3 && lv_obj_get_child_count(lv_layer_top()) > 0; i++) {
         sim_click(275, 230);
         sim_step(250);
@@ -735,8 +735,8 @@ void sim_run_scenes(void)
     shot("27a_measure_clear_confirm");
     click_text("确定"); /* 确认清零 */
     sim_step(350);
-    click_text("确定"); /* 关闭"已清零"提示 */
-    sim_step(300);
+    /* 【v0.6.10】成功反馈是轻提示，1.5s 后自动消失，无需点"确定" */
+    sim_step(1700);
     ui_nav_refresh(sim_get_measurement());
     shot("27_measure_after_clear");
 
@@ -909,4 +909,57 @@ void sim_run_scenes(void)
     ui_nav_refresh(sim_get_measurement());
 
     printf("=== 场景执行完成 ===\n");
+}
+
+/* ============================================================
+ * 触控目标自检（v0.6.10 UI 规范化）
+ * ------------------------------------------------------------
+ * 遍历当前屏幕上所有「可点击且可见」的对象，报告宽或高小于 40px
+ * （≈5.0mm @203PPI）的目标。滑条/开关本体视觉尺寸小但已用
+ * lv_obj_set_ext_click_area() 外扩热区，单独列为"已外扩"不计入违规。
+ * 纯信息输出，不影响场景告警计数。
+ * ============================================================ */
+#define AUDIT_MIN_PX 40
+
+static void audit_rec(lv_obj_t *o, int *total, int *bad, int *ext)
+{
+    if (o == NULL || lv_obj_is_hidden(o)) {
+        return;
+    }
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) {
+        int w = (int)lv_obj_get_width(o);
+        int h = (int)lv_obj_get_height(o);
+        (*total)++;
+        const bool is_slider = lv_obj_check_type(o, &lv_slider_class);
+        const bool is_switch = lv_obj_check_type(o, &lv_switch_class);
+        if (w < AUDIT_MIN_PX || h < AUDIT_MIN_PX) {
+            if (is_slider || is_switch) {
+                (*ext)++;
+            } else {
+                (*bad)++;
+                const char *txt = "";
+                if (lv_obj_check_type(o, &lv_label_class)) {
+                    txt = lv_label_get_text(o);
+                } else if (lv_obj_get_child_count(o) > 0) {
+                    lv_obj_t *c0 = lv_obj_get_child(o, 0);
+                    if (c0 != NULL && lv_obj_check_type(c0, &lv_label_class)) {
+                        txt = lv_label_get_text(c0);
+                    }
+                }
+                printf("[audit] 小触控目标 %dx%d  text=\"%s\"\n", w, h, txt);
+            }
+        }
+    }
+    uint32_t n = lv_obj_get_child_count(o);
+    for (uint32_t i = 0; i < n; i++) {
+        audit_rec(lv_obj_get_child(o, i), total, bad, ext);
+    }
+}
+
+void sim_audit_touch_targets(void)
+{
+    int total = 0, bad = 0, ext = 0;
+    audit_rec(lv_screen_active(), &total, &bad, &ext);
+    printf("[audit] 可点击对象 %d 个；小于 %dpx 的 %d 个（违规），%d 个为滑条/开关（已外扩热区）\n",
+           total, AUDIT_MIN_PX, bad, ext);
 }

@@ -32,7 +32,7 @@ static const char *TAG = "lvgl_sim";
 enum { FONT_REG = 0, FONT_BOLD, FONT_WEIGHT_MAX };
 
 /** 各字号像素高度（与真机 lvgl_port.c 完全一致） */
-static const int s_font_px[LVGL_PORT_FONT_MAX] = { 12, 14, 16, 20, 24, 32, 36, 40 };
+static const int s_font_px[LVGL_PORT_FONT_MAX] = { 12, 14, 16, 20, 24, 28, 34, 40 };
 
 static lv_font_t *s_fonts[FONT_WEIGHT_MAX][LVGL_PORT_FONT_MAX] = { 0 };
 static uint8_t *s_font_data[FONT_WEIGHT_MAX] = { 0 };

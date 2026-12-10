@@ -92,6 +92,11 @@ static const char *TAG = "ui";
 
 static bool s_ui_inited = false; /**< ui_init 防重复初始化标志 */
 
+/** 首次引导提示对象与出现时刻（v0.6.10 可发现性；超时自动删除） */
+static lv_obj_t *s_coach_tip = NULL;
+static int64_t s_coach_t0 = 0;
+#define UI_COACH_TIP_MS 3000 /**< 引导提示显示时长（毫秒） */
+
 /** 启动页真实进度快照（v0.6.9）
  *
  * 写者：app_init 的初始化循环（app_main 任务）；读者：UI 任务。
@@ -683,6 +688,23 @@ static void task_ui(void *arg)
      * 全程在 LVGL 锁内进行；拿不到锁说明渲染管线异常，只能删任务放弃启动界面。 */
     if (lvgl_port_lock(UI_BUILD_LOCK_TIMEOUT_MS)) {
         ui_nav_build();
+        /* 【v0.6.10 可发现性】首次引导提示：主界面建好后显示 3 秒自动消失。
+         * 快速菜单（上场滑/长按 K2）与"点击电能行切换 Wh/Ah"此前都没有任何
+         * 可见入口，新用户无从得知；用一条短暂的浮层提示把两条隐式交互说清楚。
+         * 提示对象不接收点击（lv_obj_set_clickable(false)），不会挡住下面的
+         * 滑动手势与按钮。 */
+        s_coach_tip = lv_label_create(lv_screen_active());
+        lv_label_set_text(s_coach_tip, "上滑或长按 K2 打开快速菜单\n点击电能行切换 Wh / Ah");
+        lv_obj_set_style_text_font(s_coach_tip, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
+        lv_obj_set_style_text_color(s_coach_tip, lv_color_white(), 0);
+        lv_obj_set_style_text_align(s_coach_tip, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_bg_color(s_coach_tip, lv_color_hex(0x1A1A1A), 0);
+        lv_obj_set_style_bg_opa(s_coach_tip, LV_OPA_80, 0);
+        lv_obj_set_style_radius(s_coach_tip, 8, 0);
+        lv_obj_set_style_pad_all(s_coach_tip, 8, 0);
+        lv_obj_set_clickable(s_coach_tip, false); /* 不拦截触摸 */
+        lv_obj_center(s_coach_tip);
+        s_coach_t0 = esp_timer_get_time();
         lvgl_port_unlock();
         ESP_LOGI(TAG, "主界面已构建：测量 / 波形 / 设置");
     } else {
@@ -728,6 +750,12 @@ static void task_ui(void *arg)
             drain_key_queue(); /* 先处理积压按键，保证按键响应优先于数据刷新 */
 
             const int64_t now_us = esp_timer_get_time();
+
+            /* 【v0.6.10】引导提示到点自动删除（只在锁内操作 LVGL 对象） */
+            if (s_coach_tip != NULL && now_us - s_coach_t0 > (int64_t)UI_COACH_TIP_MS * 1000) {
+                lv_obj_delete(s_coach_tip); /* LVGL：删除对象并释放其内存 */
+                s_coach_tip = NULL;
+            }
 
             /* ⓪ 自动降亮（F4 / v0.6.2）：距上次**用户活动**（按键或触摸）超过
              * 档位时长（1→15s 2→30s 3→60s；0=永不）→ 背光降到 10%。

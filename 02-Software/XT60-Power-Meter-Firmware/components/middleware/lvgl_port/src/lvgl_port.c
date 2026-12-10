@@ -108,8 +108,9 @@ static volatile uint32_t s_flush_count = 0;
 /** 当前显示旋转档位（与面板 MADCTL 保持同步；触摸映射按它查表） */
 static lcd_nv3030b_rotation_t s_rotation = LCD_NV3030B_ROT_90;
 
-/** 各字号对应的像素高度（与枚举 lvgl_port_font_size_t 一一对应） */
-static const int s_font_px[LVGL_PORT_FONT_MAX] = { 12, 14, 16, 20, 24, 32, 36, 40 };
+/** 各字号对应的像素高度（与枚举 lvgl_port_font_size_t 一一对应）
+ *  v0.6.10 字阶重排：32→28、36→34，档位间隔更均匀（见 lvgl_port.h 的字阶说明） */
+static const int s_font_px[LVGL_PORT_FONT_MAX] = { 12, 14, 16, 20, 24, 28, 34, 40 };
 /** 字重下标 */
 enum {
     FONT_WEIGHT_REG = 0,
