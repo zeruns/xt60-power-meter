@@ -60,6 +60,28 @@ void ui_msgbox_notice(const char *title, const char *text);
 void ui_msgbox_confirm(const char *title, const char *text, ui_confirm_cb_t ok_cb);
 
 /**
+ * @brief 弹出**破坏性**确认框（取消 / 红色"确定"），确定后才执行 ok_cb
+ *
+ * 【v0.6.10】清零统计、恢复出厂、忘记网络这类不可撤销的操作，"确定"按钮
+ * 用红底白字，让"这一步不可撤销"在点下去之前就看得出来；"取消"保持次要样式。
+ *
+ * @param title 标题文本
+ * @param text  正文文本（建议说明后果与"不可撤销"）
+ * @param ok_cb 点"确定"后执行的业务动作；先关框再回调
+ */
+void ui_msgbox_confirm_danger(const char *title, const char *text, ui_confirm_cb_t ok_cb);
+
+/**
+ * @brief 轻提示（v0.6.10）：屏幕上方浮出深色胶囊，1.5 秒后自动消失
+ *
+ * 用于成功类反馈（已清零、已提交连接、已忘记网络…）。不铺遮罩、不拦截
+ * 触摸、不接管按键，操作流不被打断——原先这些反馈都要弹模态框点"确定"。
+ *
+ * @param text 提示文本（空串或 NULL 时不显示）
+ */
+void ui_toast(const char *text);
+
+/**
  * @brief 同步关闭当前对话框（无则空操作）
  *
  * 供"即将弹新框/切页"的调用方先清场：单例遮罩/句柄被新框覆盖会造成

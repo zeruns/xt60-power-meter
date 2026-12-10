@@ -512,7 +512,7 @@ opcode 封装由组件负责；但**组件 1.0.2 自带的默认初始化表不�
   扩大字库后必须**全量 `idf.py flash`**（OTA 只更新 app 分区，不含 storage/字体）。
 - `lvgl_port_start_font_load()`（`app_tasks_start()` 中调用，晚于 `fs_storage`、
   早于主界面构建）用标准 `fopen` 把两个 TTF **整读入 PSRAM**，再用
-  `lv_tiny_ttf_create_data()` 建 8 档字号（12/14/16/20/24/32/36/40px）×2 字重；之后渲染只走内存，
+  `lv_tiny_ttf_create_data()` 建 8 档字号（12/14/16/20/24/28/34/40px）×2 字重；之后渲染只走内存，
   **运行期对 flash 零访问**。
   这样避免了渲染中 SPIFFS 读（spi_flash 读会挂起 MSPI cache）与 NVS 擦除/
   LCD DMA 交错的 cache 故障窗口。文件缺失时回退内置 montserrat14（仅 ASCII）。

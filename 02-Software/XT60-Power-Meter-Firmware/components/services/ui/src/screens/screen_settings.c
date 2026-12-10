@@ -124,22 +124,22 @@ static const char *TAG = "set_ui";
 #define COL_PRIMARY  lv_color_hex(0x0066CC)
 #define COL_INK      lv_color_hex(0x1A1A1A)
 #define COL_GRAY     lv_color_hex(0x6B7280)
-#define COL_BORDER   lv_color_hex(0xB4BEC9) /* 控件边框：边界清晰（原 #E3E7EC 过浅） */
+#define COL_BORDER   lv_color_hex(0x8A94A0) /* 控件边框：v0.6.10 加深至约 3.1:1，边界清晰 */
 #define COL_CARD_BG  lv_color_hex(0xF1F4F8) /* 卡片底：与白底拉开可辨差异 */
 #define COL_PRESSED  lv_color_hex(0xCFE0F7) /* 按下底色：与白底一眼可辨（Bug2 按压反馈修复） */
-#define COL_OK       lv_color_hex(0x1E9E4F)
+#define COL_OK       lv_color_hex(0x158040) /* 成功/正常绿：白底 5.01:1（v0.6.10 加深） */
 #define COL_DANGER   lv_color_hex(0xD0392B)
 
-/* ---- 首页网格几何 ---- */
-#define GRID_SIDE_PAD 14 /**< 左右内缩（避开面板圆角） */
-#define GRID_TOP_Y    52 /**< 网格起始 y */
-#define CELL_HEIGHT   40 /**< 单格高度（40px 仍达触摸目标下限；4 行后压到此高度
+/* ---- 首页网格几何（v0.6.10：间距收敛到 4/8 栅格） ---- */
+#define GRID_SIDE_PAD 16 /**< 左右内缩（避开面板圆角；16=2×8） */
+#define GRID_TOP_Y    52 /**< 网格起始 y（受标题高度约束，保持不变） */
+#define CELL_HEIGHT   40 /**< 单格高度（40px≈5.0mm 达最小舒适触控目标；4 行后压到此高度
                           *   才能一屏放下 8 个功能格） */
-#define CELL_GAP_X    10 /**< 网格两列之间的间距 */
+#define CELL_GAP_X    12 /**< 网格两列之间的间距（12=8+4） */
 #define CELL_GAP_Y    8  /**< 网格四行之间的间距 */
 
 /* ---- 二级页 ---- */
-#define SUB_TOPBAR_H 36 /**< 二级页顶部标题栏高度（含"返回"按钮） */
+#define SUB_TOPBAR_H 40 /**< 二级页顶部标题栏高度（含"返回"按钮；v0.6.10 由 36 提到 40） */
 
 /** 滑条范围（与 settings/buzzer 驱动的合法范围一致） */
 #define BRIGHT_MIN 10
@@ -284,6 +284,28 @@ static void show_confirm(const char *title, const char *text, confirm_cb_t ok_cb
 }
 
 /**
+ * @brief 破坏性确认框（"确定"红底）——转发到共享模块
+ *
+ * 【v0.6.10】清零统计、恢复出厂、忘记网络这类不可撤销的操作统一走这里，
+ * 让"不可撤销"在点下去之前就看得出来。
+ */
+static void show_confirm_danger(const char *title, const char *text, confirm_cb_t ok_cb)
+{
+    ui_msgbox_confirm_danger(title, text, ok_cb);
+}
+
+/**
+ * @brief 轻提示（1.5s 自动消失，不阻塞操作）——转发到共享模块
+ *
+ * 【v0.6.10】成功类反馈（已清零/已提交连接/已忘记网络/已恢复出厂）不再弹
+ * 模态框要求点"确定"，改为屏幕上方浮出的胶囊提示。
+ */
+static void show_toast(const char *text)
+{
+    ui_toast(text);
+}
+
+/**
  * @brief 同步关闭当前活动弹窗（无则空操作）——转发到共享模块
  */
 static void close_active_msgbox(void)
@@ -344,25 +366,103 @@ static lv_obj_t *plain_label(lv_obj_t *parent, const char *text, lvgl_port_font_
  *
  * @param btn 目标按钮（lv_button）
  */
-static void press_feedback_styles(lv_obj_t *btn)
+/* ============================================================
+ * 按钮层级（v0.6.10 视觉规范化）
+ * ------------------------------------------------------------
+ * 之前所有按钮都是"白底 + 1px 描边"，主次不分、画面方硬。现在分三级：
+ *   · 次要（默认）：浅灰蓝底 + 深色字 + 1px 描边，视觉重量最轻；
+ *   · 主要：品牌蓝底 + 白字，一屏最多一个（如"应用校准""连接"）；
+ *   · 破坏性：红底 + 白字（清零统计 / 忘记网络）。
+ * 【v0.6.11 实机反馈修正】v0.6.10 曾把描边全部去掉、只靠底色区分，实机强光下
+ * 浅灰蓝底（#E9EEF5）与白底页面几乎融为一体，用户反馈"按钮边界太不明显、
+ * 不好分辨"。因此：**次要按钮加回 1px 描边**（#8A94A0，对白底约 3.1:1，
+ * 满足控件边界 ≥3:1）；主要/破坏性按钮是实色底，本身边界清晰，保持无描边。
+ * 按下态仍保留 2px 主色轮廓（与按键焦点框同一视觉语言，见下方历史说明）。
+ * ============================================================ */
+typedef enum {
+    UI_BTN_SECONDARY = 0, /**< 次要：浅灰蓝底 */
+    UI_BTN_PRIMARY,       /**< 主要：品牌蓝底 */
+    UI_BTN_DANGER,        /**< 破坏性：红底 */
+} ui_btn_role_t;
+
+#define COL_BTN_SEC   lv_color_hex(0xE9EEF5) /**< 次要按钮底色 */
+#define COL_BTN_SEC_P lv_color_hex(0xD5DEEA) /**< 次要按钮按下态 */
+#define COL_BTN_PRI_P lv_color_hex(0x0052A3) /**< 主要按钮按下态 */
+#define COL_BTN_DNG_P lv_color_hex(0xB02E22) /**< 破坏性按钮按下态 */
+
+/**
+ * @brief 按角色给按钮上底色（不含文字颜色，文字由调用方按需设置）
+ *
+ * @param btn  目标按钮（lv_button）
+ * @param role 按钮角色（次要 / 主要 / 破坏性）
+ */
+static void btn_apply_role(lv_obj_t *btn, ui_btn_role_t role)
 {
-    /* LV_STATE_PRESSED 是"状态选择器"：同一属性可按状态分别设值——
-     * 第 4 参传 0 是默认态，传 LV_STATE_PRESSED 是"被按下时"才生效的样式 */
-    lv_obj_set_style_bg_color(btn, lv_color_white(), 0);
-    lv_obj_set_style_bg_color(btn, COL_PRESSED, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0); /* COVER=完全不透明（默认透明会导致看不到底色） */
-    lv_obj_set_style_border_color(btn, COL_BORDER, 0);
-    lv_obj_set_style_border_color(btn, COL_PRIMARY, LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(btn, 1, 0); /* 1px 边框让按钮在白底上可辨 */
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0); /* COVER=完全不透明 */
+    lv_obj_set_style_shadow_width(btn, 0, 0);      /* 去掉主题自带阴影，保持扁平风格 */
+    lv_obj_set_style_radius(btn, 10, 0);           /* 圆角 10px（与对话框按钮一致） */
+    lv_obj_set_style_border_color(btn, COL_BORDER, 0); /* 描边色：次要按钮用（v0.6.11） */
+    /* 按下态：2px 主色轮廓，与物理按键焦点框同一视觉语言 */
     lv_obj_set_style_outline_width(btn, 2, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(btn, COL_PRIMARY, LV_STATE_PRESSED);
     lv_obj_set_style_outline_pad(btn, 1, LV_STATE_PRESSED);
-    lv_obj_set_style_radius(btn, 8, 0);       /* 8px 圆角 */
-    lv_obj_set_style_shadow_width(btn, 0, 0); /* 去掉主题自带阴影，保持扁平风格 */
+
+    switch (role) {
+    case UI_BTN_PRIMARY:
+        /* 实色底本身即边界，不需要描边 */
+        lv_obj_set_style_border_width(btn, 0, 0);
+        lv_obj_set_style_bg_color(btn, COL_PRIMARY, 0);
+        lv_obj_set_style_bg_color(btn, COL_BTN_PRI_P, LV_STATE_PRESSED);
+        break;
+    case UI_BTN_DANGER:
+        lv_obj_set_style_border_width(btn, 0, 0);
+        lv_obj_set_style_bg_color(btn, COL_DANGER, 0);
+        lv_obj_set_style_bg_color(btn, COL_BTN_DNG_P, LV_STATE_PRESSED);
+        break;
+    default:
+        /* 【v0.6.11】次要按钮加 1px 描边：只靠浅灰蓝底色时，实机强光下与白底
+         * 页面分不开，看不出"这里可以点"。 */
+        lv_obj_set_style_border_width(btn, 1, 0);
+        lv_obj_set_style_bg_color(btn, COL_BTN_SEC, 0);
+        lv_obj_set_style_bg_color(btn, COL_BTN_SEC_P, LV_STATE_PRESSED);
+        break;
+    }
 }
 
 /**
- * @brief 通用主按钮（白底描边，按下态浅蓝）
+ * @brief 兼容旧调用点的次要按钮样式（网格单元 / WiFi 列表行等）
+ * @param btn 目标按钮
+ */
+static void press_feedback_styles(lv_obj_t *btn)
+{
+    btn_apply_role(btn, UI_BTN_SECONDARY);
+}
+
+/**
+ * @brief 按角色创建按钮（文字颜色随角色：次要=深色，主要/破坏性=白色）
+ *
+ * @param parent 父对象
+ * @param text   按钮文字
+ * @param w,h    宽/高（px，或 LV_PCT(n) 表示父对象百分比）
+ * @param role   按钮角色
+ * @return 创建好的按钮对象（文字标签为其第 0 个子对象）
+ */
+static lv_obj_t *role_button(lv_obj_t *parent, const char *text, int32_t w, int32_t h,
+                             ui_btn_role_t role)
+{
+    /* lv_button_create：LVGL 9 按钮部件（自带按压反馈，样式可覆盖） */
+    lv_obj_t *btn = lv_button_create(parent);
+    lv_obj_set_size(btn, w, h);
+    btn_apply_role(btn, role);
+
+    lv_obj_t *lbl = plain_label(btn, text, LVGL_PORT_FONT_16,
+                                (role == UI_BTN_SECONDARY) ? COL_INK : lv_color_white(), false);
+    lv_obj_center(lbl); /* 文字相对按钮居中 */
+    return btn;
+}
+
+/**
+ * @brief 通用次要按钮（浅灰蓝底 + 深色字）
  *
  * 尺寸 ≥36px 高是触摸目标下限（手指约 7~10mm），刻意不用更小的按钮。
  * @param parent 父对象
@@ -372,14 +472,7 @@ static void press_feedback_styles(lv_obj_t *btn)
  */
 static lv_obj_t *plain_button(lv_obj_t *parent, const char *text, int32_t w, int32_t h)
 {
-    /* lv_button_create：LVGL 9 按钮部件（自带按压反馈，样式可覆盖） */
-    lv_obj_t *btn = lv_button_create(parent);
-    lv_obj_set_size(btn, w, h);
-    press_feedback_styles(btn);
-
-    lv_obj_t *lbl = plain_label(btn, text, LVGL_PORT_FONT_16, COL_INK, false);
-    lv_obj_center(lbl); /* 文字相对按钮居中 */
-    return btn;
+    return role_button(parent, text, w, h, UI_BTN_SECONDARY);
 }
 
 /* ============================================================
@@ -717,6 +810,16 @@ static void back_clicked_cb(lv_event_t *e)
  * 浮层覆盖整个设置 tile：滚动方向设为 ALL（即使内容不溢出也吞掉滑动），
  * 避免在二级页上左滑时把 tileview 翻到别的页。
  */
+/**
+ * @brief 二级页滑入动画的执行回调：把浮层放到 x=v
+ * @param var 动画作用对象（subpage_open 里传入的 s_subpage）
+ * @param v   本帧的 x 坐标
+ */
+static void subpage_anim_x_cb(void *var, int32_t v)
+{
+    lv_obj_set_x((lv_obj_t *)var, v); /* LVGL：直接改对象的 x 坐标 */
+}
+
 static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
 {
     subpage_close();
@@ -736,7 +839,9 @@ static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
     ESP_LOGD(TAG, "进入二级页：%s", title);
     lv_obj_set_size(s_subpage, LV_PCT(100), LV_PCT(100));
     lv_obj_set_pos(s_subpage, 0, 0);
-    lv_obj_set_style_bg_color(s_subpage, lv_color_white(), 0);
+    /* 【v0.6.10 分组列表】页面底色改为浅灰（#F2F2F7），内容区是一张白底圆角卡片，
+     * 与"设置首页的白底网格"拉开层级，二级页一眼看出是"更深的下一层"。 */
+    lv_obj_set_style_bg_color(s_subpage, lv_color_hex(0xF2F2F7), 0);
     lv_obj_set_style_bg_opa(s_subpage, LV_OPA_COVER, 0);
     /* lv_obj_set_scroll_dir(..., LV_DIR_ALL)：允许"四向滚动"——内容即使不溢出
      * 也把滑动手势吸收掉，手势不会冒泡到外层 tileview 造成误翻页 */
@@ -748,6 +853,7 @@ static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
      * lv_obj_set_style_pad_*：内边距（pad_top 顶部 / pad_row 子对象纵向间距）；
      * lv_obj_set_flex_flow(COLUMN)：开启 flex 纵向排版，子对象从上往下排。 */
     lv_obj_set_style_pad_top(s_subpage, 22, 0);
+    lv_obj_set_style_pad_hor(s_subpage, 8, 0); /* 【v0.6.10】左右各 8px：白卡片不贴屏边 */
     lv_obj_set_flex_flow(s_subpage, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_subpage, 0, 0);
 
@@ -762,17 +868,24 @@ static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
     lv_obj_set_style_border_color(bar, COL_BORDER, 0);
 
     lv_obj_t *back = lv_button_create(bar);
-    lv_obj_set_size(back, 72, 28);                  /* 72×28：容得下"< 返回"且可点中 */
+    lv_obj_set_size(back, 76, 36);                  /* 触控热区 76×36（视觉只是文字） */
     lv_obj_align(back, LV_ALIGN_LEFT_MID, 2, 0);    /* lv_obj_align：相对父对象（标题栏）左端垂直居中 */
-    press_feedback_styles(back); /* 按下反馈与普通按钮一致（Bug2） */
-    lv_obj_set_style_radius(back, 6, 0);
+    /* 【v0.6.10】返回入口改为纯文字：去边框、去底色，品牌蓝"< 返回"；
+     * 按下时才出现浅蓝底反馈，避免和居中标题抢注意力。 */
+    lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(back, 0, 0);
+    lv_obj_set_style_shadow_width(back, 0, 0);
+    lv_obj_set_style_radius(back, 8, 0);
+    lv_obj_set_style_outline_width(back, 0, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(back, COL_BTN_SEC_P, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(back, LV_OPA_COVER, LV_STATE_PRESSED);
     /* lv_obj_add_event_cb(对象, 回调, 事件码, user_data)：把 C 回调挂到对象的
      * 事件上。LV_EVENT_CLICKED = 点击释放时触发；第 4 参 user_data 会原样带进
      * 回调（用 lv_event_get_user_data(e) 取回），常用于"同一回调服务多个按钮、
      * 靠参数区分是哪一个"。 */
     lv_obj_add_event_cb(back, back_clicked_cb, LV_EVENT_CLICKED, NULL);
     {
-        lv_obj_t *bl = plain_label(back, "< 返回", LVGL_PORT_FONT_14, COL_INK, false);
+        lv_obj_t *bl = plain_label(back, "< 返回", LVGL_PORT_FONT_14, COL_PRIMARY, false);
         lv_obj_center(bl);
     }
     /* 焦点链：每个二级页的"返回"按钮都是长按 K1 的落点（见焦点链机制一节）。
@@ -788,8 +901,12 @@ static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
     lv_obj_set_width(c, LV_PCT(100));
     lv_obj_set_height(c, 0);       /* 高度交给 flex 分配（配合 flex_grow） */
     lv_obj_set_flex_grow(c, 1); /* 占满标题栏以下的剩余高度（flex_grow=1：独占余量） */
+    /* 【v0.6.10 分组列表】内容区是一张白底圆角卡片（圆角 12），落在浅灰页面底上 */
+    lv_obj_set_style_bg_color(c, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(c, 12, 0);
     lv_obj_set_style_pad_top(c, 8, 0); /* 与标题栏的间距 */
-    lv_obj_set_style_pad_hor(c, 14, 0); /* 左右内缩 14px：避开面板圆角 */
+    lv_obj_set_style_pad_hor(c, 12, 0); /* 卡片内左右内缩 12px */
     lv_obj_set_style_pad_bottom(c, 10, 0);
     lv_obj_set_style_pad_row(c, 8, 0); /* 内部子对象纵向间距 8px */
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
@@ -799,6 +916,21 @@ static lv_obj_t *subpage_open(sub_kind_t kind, const char *title)
     lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_AUTO); /* 滚动条按需自动显示 */
 
     s_sub_content = c;
+
+    /* 【v0.6.10】二级页从右侧滑入（200ms 缓出），替代原先的"瞬间出现"。
+     * 关闭仍是立即删除：本文件的关闭路径要同步清空大量子页指针（见 subpage_close），
+     * 若改成"动画结束后再删"，动画期间这些指针全部悬空，风险远大于收益。 */
+    const int32_t page_w = lv_obj_get_width(s_subpage);
+    lv_obj_set_x(s_subpage, page_w);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_subpage);
+    lv_anim_set_values(&a, page_w, 0);
+    lv_anim_set_duration(&a, 200);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_exec_cb(&a, subpage_anim_x_cb);
+    lv_anim_start(&a);
+
     return c;
 }
 
@@ -1014,13 +1146,18 @@ static void calib_apply_cb(lv_event_t *e)
 
     buzzer_play(BUZZER_TONE_OK);
 
-    /* 结果提示（同页居中显示，1.4s 后自动返回首页——见 close_timer_cb） */
+    /* 结果提示（同页居中显示，1.4s 后自动返回首页——见 close_timer_cb）
+     * 【v0.6.10】加一个对勾图标，让"成功"一眼可辨（原先整页只有两行绿字）。 */
     lv_obj_t *c = subpage_open(SUB_CALIB_DONE, "测量设置");
+    lv_obj_t *tick = plain_label(c, "✓", LVGL_PORT_FONT_34, COL_OK, true);
+    lv_obj_set_width(tick, LV_PCT(100));
+    lv_obj_set_style_text_align(tick, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_margin_top(tick, 16, 0);
     char buf[64];
     snprintf(buf, sizeof(buf), "校准完成\n增益已修正 ×%.4f", (double)ratio);
     lv_obj_t *done = plain_label(c, buf, LVGL_PORT_FONT_16, COL_OK, true);
     lv_obj_set_style_text_align(done, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_margin_top(done, 24, 0); /* margin_top：外边距（与内边距 pad 不同，撑开与上文距离） */
+    lv_obj_set_style_margin_top(done, 8, 0); /* margin_top：外边距（与内边距 pad 不同，撑开与上文距离） */
 
     /* lv_timer_create(回调, 周期毫秒, user_data)：创建 LVGL 定时器，周期到就在
      * LVGL 任务上下文里调用回调（回调内可用 lv_timer_delete 自删，实现"一次性"）。
@@ -1061,9 +1198,9 @@ static void zero_sample_timer_cb(lv_timer_t *t)
 
     const float avg = power_measure_zero_current_last_avg();
     char text[96];
-    snprintf(text, sizeof(text), "电流零点已校准。\n（3 秒块均值\n %.4f A → 0）",
-             (double)avg);
-    show_notice("已清零", text);
+    /* 【v0.6.10】成功反馈改轻提示：单行短句，1.5s 自动消失 */
+    snprintf(text, sizeof(text), "电流零点已校准 · %.4f A → 0", (double)avg);
+    show_toast(text);
 }
 
 /**
@@ -1156,14 +1293,11 @@ static void calib_ui_enter(void)
         lv_obj_add_event_cb(zero, calib_zero_cb, LV_EVENT_CLICKED, NULL);
     }
 
-    /* 应用：整页唯一的实心主按钮（品牌蓝底白字），视觉权重最高，
+    /* 应用：整页唯一的主要按钮（品牌蓝底白字），视觉权重最高，
      * 让"校准终点"一眼可辨，纯按键操作时也能明确当前该按哪里 */
-    lv_obj_t *apply = plain_button(c, "应用校准", LV_PCT(100), 40);
-    lv_obj_set_style_bg_color(apply, COL_PRIMARY, 0);
-    lv_obj_set_style_border_color(apply, COL_PRIMARY, 0);
+    lv_obj_t *apply = role_button(c, "应用校准", LV_PCT(100), 40, UI_BTN_PRIMARY);
     lv_obj_t *apply_lbl = lv_obj_get_child(apply, 0);
     if (apply_lbl != NULL) {
-        lv_obj_set_style_text_color(apply_lbl, lv_color_white(), 0);
         lv_obj_set_style_text_font(apply_lbl, lvgl_port_get_font_bold(LVGL_PORT_FONT_16), 0);
     }
     lv_obj_add_event_cb(apply, calib_apply_cb, LV_EVENT_CLICKED, NULL);
@@ -1196,9 +1330,10 @@ static void angle_buttons_refresh(void)
             continue;
         }
         bool sel = (s_angle_vals[i] == cur);
-        /* 选中项：品牌蓝底白字；未选中：白底描边墨字 */
-        lv_obj_set_style_bg_color(btn, sel ? COL_PRIMARY : lv_color_white(), 0);
-        lv_obj_set_style_border_color(btn, sel ? COL_PRIMARY : COL_BORDER, 0);
+        /* 【v0.6.10】选中项：品牌蓝底白字；未选中：浅灰蓝底墨字
+         * 【v0.6.11】未选中项保留 1px 描边（边界可辨），选中项实色底不需要描边 */
+        lv_obj_set_style_bg_color(btn, sel ? COL_PRIMARY : COL_BTN_SEC, 0);
+        lv_obj_set_style_border_width(btn, sel ? 0 : 1, 0);
         lv_obj_t *lbl = lv_obj_get_child(btn, 0);
         if (lbl != NULL) {
             lv_obj_set_style_text_color(lbl, sel ? lv_color_white() : COL_INK, 0);
@@ -1372,9 +1507,8 @@ static void screen_off_cycle_cb(lv_event_t *e)
     (void)settings_request_save(); /* 【v0.6.0】非阻塞落盘，防在 LVGL 锁内冻屏 */
     lv_obj_t *lbl = lv_obj_get_child(btn, 0); /* 按钮内第 0 个子对象 = 文字标签 */
     if (lbl != NULL) {
-        char buf[32];
-        snprintf(buf, sizeof(buf), "自动降亮：%s", s_scr_off_names[level]);
-        lv_label_set_text(lbl, buf);
+        /* 【v0.6.10】按钮只显示档位值（"永不/15 秒/…"），名称在左侧标签里 */
+        lv_label_set_text(lbl, s_scr_off_names[level]);
     }
 }
 
@@ -1413,6 +1547,7 @@ static void display_open_cb(void)
     lv_slider_set_range(slider, BRIGHT_MIN, BRIGHT_MAX); /* LVGL 滑动条：设最小/最大值 */
     lv_slider_set_value(slider, bright, LV_ANIM_OFF);    /* 设初值，LV_ANIM_OFF=不做动画直接就位 */
     lv_obj_set_height(slider, 24); /* 加大主体高度，触摸更好点中 */
+    lv_obj_set_ext_click_area(slider, 8); /* 【v0.6.10】再把可点击区域外扩 8px（视觉不变、更好按） */
     /* LV_PART_KNOB：滑动条的"旋钮"子部件，可单独设样式 */
     lv_obj_set_style_width(slider, 20, LV_PART_KNOB);
     lv_obj_set_style_height(slider, 26, LV_PART_KNOB);
@@ -1435,16 +1570,24 @@ static void display_open_cb(void)
      * 关闭态时只见右半灰色轨道、左半旋钮"消失"）。加 1px 同色边框
      * 后，旋钮轮廓在任何背景上都清晰可辨。 */
     lv_obj_set_size(s_auto_switch, 46, 24);
-    lv_obj_set_style_bg_color(s_auto_switch, COL_BORDER, 0);
+    lv_obj_set_ext_click_area(s_auto_switch, 8); /* 【v0.6.10】可点击区域外扩 8px（3.0mm 高的开关本体太小） */
+    /* 【v0.6.10】关闭态轨道改用浅灰 #C7C7CC（此前复用描边灰，被一并加深后过重） */
+    lv_obj_set_style_bg_color(s_auto_switch, lv_color_hex(0xC7C7CC), 0);
     lv_obj_set_style_bg_opa(s_auto_switch, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s_auto_switch, COL_PRIMARY, LV_STATE_CHECKED);
     lv_obj_set_style_bg_opa(s_auto_switch, LV_OPA_COVER, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(s_auto_switch, lv_color_white(), LV_PART_KNOB);
     lv_obj_set_style_bg_opa(s_auto_switch, LV_OPA_COVER, LV_PART_KNOB);
-    /* 旋钮边框用深灰（#6B7280）而非轨道同色：#B4BEC9 在白底上仍偏浅，
-     * 深灰 2px 轮廓让白色旋钮在任何背景上都一眼可辨。 */
-    lv_obj_set_style_border_color(s_auto_switch, COL_GRAY, LV_PART_KNOB);
-    lv_obj_set_style_border_width(s_auto_switch, 1, LV_PART_KNOB);
+    /* 【v0.6.10】旋钮纯白且不再加边框：白旋钮落在浅灰轨道上本身可辨，
+     * 边框反而让它看起来像一圈断开的圆环。 */
+    lv_obj_set_style_border_width(s_auto_switch, 0, LV_PART_KNOB);
+    /* 【v0.6.11 实机反馈】纯白旋钮在白底卡片上会"消失"（实拍只见半截轨道）。
+     * 改用一圈柔和阴影勾出轮廓：阴影在浅灰/蓝/白任何底色上都成立，
+     * 又不像描边那样把旋钮切成"断开的圆环"。 */
+    lv_obj_set_style_shadow_color(s_auto_switch, lv_color_black(), LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(s_auto_switch, 3, LV_PART_KNOB);
+    lv_obj_set_style_shadow_opa(s_auto_switch, LV_OPA_30, LV_PART_KNOB);
+    lv_obj_set_style_shadow_ofs_y(s_auto_switch, 1, LV_PART_KNOB);
     lv_obj_set_style_pad_all(s_auto_switch, 3, LV_PART_KNOB);
     lv_obj_set_style_radius(s_auto_switch, LV_RADIUS_CIRCLE, LV_PART_KNOB);
     /* lv_obj_add_state(..., LV_STATE_CHECKED)：把开关置为"开"态（按持久化配置恢复） */
@@ -1459,9 +1602,16 @@ static void display_open_cb(void)
     if (settings_get(&cfg) == ESP_OK) {
         off_level = (cfg.screen_off_s < 4u) ? cfg.screen_off_s : 0u;
     }
-    char off_buf[32];
-    snprintf(off_buf, sizeof(off_buf), "自动降亮：%s", s_scr_off_names[off_level]);
-    lv_obj_t *off_btn = plain_button(c, off_buf, LV_PCT(60), 30);
+    /* 【v0.6.10】改成"名称在左、当前值在右"的列表行（原先是居中的方框按钮，
+     * 与上面两行的样式不一致）；值按钮点击循环切档。 */
+    lv_obj_t *off_row = plain_container(c);
+    lv_obj_set_size(off_row, LV_PCT(100), 36);
+    lv_obj_set_flex_flow(off_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(off_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    plain_label(off_row, "自动降亮", LVGL_PORT_FONT_16, COL_INK, false);
+    lv_obj_t *off_btn = role_button(off_row, s_scr_off_names[off_level], LV_SIZE_CONTENT, 32,
+                                    UI_BTN_SECONDARY);
     s_scr_off_btn = off_btn; /* v0.6.3 需求 2：留指针，供刷新时跟随外部改动的档位 */
     lv_obj_add_event_cb(off_btn, screen_off_cycle_cb, LV_EVENT_CLICKED, NULL);
     focus_add(off_btn); /* 焦点链第 3 项：自动降亮档位（长按 K2 循环切换） */
@@ -1574,6 +1724,7 @@ static void buzzer_open_cb(void)
     lv_slider_set_range(slider, VOLUME_MIN, VOLUME_MAX); /* 限定合法音量范围 */
     lv_slider_set_value(slider, vol, LV_ANIM_OFF);
     lv_obj_set_height(slider, 24); /* 加大主体高度，触摸更好点中 */
+    lv_obj_set_ext_click_area(slider, 8); /* 【v0.6.10】再把可点击区域外扩 8px（视觉不变、更好按） */
     lv_obj_set_style_width(slider, 20, LV_PART_KNOB);
     lv_obj_set_style_height(slider, 26, LV_PART_KNOB);
     /* 拖动实时生效 / 松手落盘（同 bright_slider_cb 的双事件策略） */
@@ -1655,8 +1806,10 @@ static void wifi_mode_btns_refresh(void)
         }
         lv_obj_t *lbl = lv_obj_get_child(b, 0);
         const bool on = (i == cur);
-        lv_obj_set_style_bg_color(b, on ? COL_PRIMARY : lv_color_white(), 0);
-        lv_obj_set_style_border_color(b, on ? COL_PRIMARY : COL_BORDER, 0);
+        /* 【v0.6.10】当前模式：品牌蓝底白字；其余：浅灰蓝底墨字
+         * 【v0.6.11】未选中项保留 1px 描边（边界可辨），选中项实色底不需要描边 */
+        lv_obj_set_style_bg_color(b, on ? COL_PRIMARY : COL_BTN_SEC, 0);
+        lv_obj_set_style_border_width(b, on ? 0 : 1, 0);
         if (lbl != NULL) {
             lv_obj_set_style_text_color(lbl, on ? lv_color_white() : COL_INK, 0);
         }
@@ -1887,19 +2040,20 @@ static void wifi_scan_page_open(bool auto_start)
      * 宽度按屏幕宽自适应：竖屏（240 宽）用 72px 以避让左侧"< 返回"(72px) 与居中标题；
      * 横屏（284 宽）用 84px 更好按。高度 28px 与标题栏"返回"按钮一致。 */
     const lv_coord_t scr_w = (s_tile != NULL) ? lv_obj_get_width(s_tile) : 284;
-    const lv_coord_t btn_w = (scr_w < 260) ? 72 : 84;
+    const lv_coord_t btn_w = (scr_w < 260) ? 76 : 88;
     if (s_sub_topbar != NULL) {
-        /* 先 plain_button（内含 press_feedback_styles：白底/描边/按下反馈），
-         * 再**在其后**覆盖成品牌蓝——顺序不能颠倒，否则被 press_feedback 刷回白底。 */
-        s_wifi_scan_btn = plain_button(s_sub_topbar, "重新扫描", btn_w, 28);
+        /* 【v0.6.10】主要按钮（品牌蓝底白字）；"扫描中"置灰态单独上色，
+         * 避免禁用后仍是主按钮的蓝色、看不出"正在忙"。 */
+        s_wifi_scan_btn = role_button(s_sub_topbar, "重新扫描", btn_w, 36, UI_BTN_PRIMARY);
         lv_obj_align(s_wifi_scan_btn, LV_ALIGN_RIGHT_MID, -2, 0);
-        lv_obj_set_style_bg_color(s_wifi_scan_btn, COL_PRIMARY, 0);
-        lv_obj_set_style_border_color(s_wifi_scan_btn, COL_PRIMARY, 0);
-        lv_obj_set_style_radius(s_wifi_scan_btn, 6, 0);
+        lv_obj_set_style_bg_color(s_wifi_scan_btn, lv_color_hex(0xC9CED6), LV_STATE_DISABLED);
+        /* 【v0.6.11】禁用态是灰底（没有实色边界），补 1px 描边让它仍可辨 */
+        lv_obj_set_style_border_width(s_wifi_scan_btn, 1, LV_STATE_DISABLED);
+        lv_obj_set_style_border_color(s_wifi_scan_btn, COL_BORDER, LV_STATE_DISABLED);
         lv_obj_t *bl = lv_obj_get_child(s_wifi_scan_btn, 0);
         if (bl != NULL) {
-            lv_obj_set_style_text_color(bl, lv_color_white(), 0);
-            lv_obj_set_style_text_font(bl, lvgl_port_get_font_bold(LVGL_PORT_FONT_12), 0);
+            lv_obj_set_style_text_font(bl, lvgl_port_get_font_bold(LVGL_PORT_FONT_14), 0);
+            lv_obj_set_style_text_color(bl, lv_color_hex(0x6B7280), LV_STATE_DISABLED);
         }
         lv_obj_add_event_cb(s_wifi_scan_btn, wifi_rescan_clicked_cb, LV_EVENT_CLICKED, NULL);
         /* 焦点链顺序：subpage_open 内已 focus_begin(返回) → 本按钮 → 结果行，
@@ -2007,9 +2161,8 @@ static void passkey_show_result(void)
     wifi_update_status();
     if (s_wifi_conn_result == ESP_OK) {
         buzzer_play(BUZZER_TONE_OK);
-        show_notice("已提交连接",
-                    "凭据已保存并开始连接。\n连上路由器后设备热点会关闭，\n"
-                    "请用路由器分配的 IP 打开控制台。");
+        /* 【v0.6.10】成功反馈改轻提示（连上路由器后热点会关闭，状态行会实时显示 IP） */
+        show_toast("已提交连接 · 凭据已保存");
     } else {
         buzzer_play(BUZZER_TONE_ERROR);
         char msg[96];
@@ -2068,7 +2221,7 @@ static void passkey_submit_cb(lv_event_t *e)
  *   标题（"连接 <SSID>"，16px 粗体）
  *   密码输入框（单行、密码模式、34px）
  *   lv_keyboard（TEXT_LOWER，100px）
- *   [取消] [连接]（各 50%，32px）
+ *   [取消] [连接]（各 50%，40px；v0.6.10 由 32 提到 40）
  *
  * @param ssid 目标热点名（浮层标题显示它，连接时使用它）
  */
@@ -2127,19 +2280,16 @@ static void passkey_open(const char *ssid)
     lv_obj_set_style_text_font(kb, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
 
     lv_obj_t *row = plain_container(p);
-    lv_obj_set_size(row, LV_PCT(100), 32);
+    lv_obj_set_size(row, LV_PCT(100), 40); /* 【v0.6.10】32→40：最小舒适触控高度 */
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, 8, 0);
-    lv_obj_t *cancel = plain_button(row, "取消", LV_PCT(47), 32);
+    lv_obj_t *cancel = plain_button(row, "取消", LV_PCT(47), 40);
     lv_obj_set_flex_grow(cancel, 1); /* v0.6.2：均分防溢出 */
     lv_obj_add_event_cb(cancel, passkey_cancel_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *ok = plain_button(row, "连接", LV_PCT(47), 32);
+    lv_obj_t *ok = role_button(row, "连接", LV_PCT(47), 40, UI_BTN_PRIMARY);
     lv_obj_set_flex_grow(ok, 1);
-    lv_obj_set_style_bg_color(ok, COL_PRIMARY, 0);
-    lv_obj_set_style_border_color(ok, COL_PRIMARY, 0);
     lv_obj_t *okl = lv_obj_get_child(ok, 0);
     if (okl != NULL) {
-        lv_obj_set_style_text_color(okl, lv_color_white(), 0);
         lv_obj_set_style_text_font(okl, lvgl_port_get_font_bold(LVGL_PORT_FONT_16), 0);
     }
     lv_obj_add_event_cb(ok, passkey_submit_cb, LV_EVENT_CLICKED, NULL);
@@ -2250,13 +2400,8 @@ static void wifi_forget_done_async(void *unused)
     wifi_update_status(); /* 先刷背后状态页，再弹结果框 */
     if (s_forget_result == ESP_OK) {
         buzzer_play(BUZZER_TONE_OK);
-        /* 结果文案随模式偏好变化：仅 STA 模式下不会开热点，不能照旧说"回到热点" */
-        if (wifi_manager_get_mode() == WIFI_MANAGER_MODE_STA) {
-            show_notice("已忘记网络", "WiFi 凭据已清除。\n当前为「仅 STA」模式，\n"
-                                      "需要重新配网时请切到「热点」模式。");
-        } else {
-            show_notice("已忘记网络", "WiFi 凭据已清除，\n设备回到配网热点模式。");
-        }
+        /* 【v0.6.10】成功反馈改轻提示；模式差异由背后的状态行/提示行实时呈现 */
+        show_toast("已忘记网络 · 凭据已清除");
     } else {
         buzzer_play(BUZZER_TONE_ERROR);
         show_notice("操作未完成", "清除 WiFi 凭据失败，请重试。");
@@ -2314,10 +2459,13 @@ static void wifi_forget_ok(void)
 static void wifi_forget_clicked_cb(lv_event_t *e)
 {
     (void)e;
-    show_confirm("忘记 WiFi 网络？",
-                 "将清除已保存的 WiFi 凭据，\n设备回到配网热点模式。\n"
-                 "测量数据与标定参数不受影响。",
-                 wifi_forget_ok);
+    /* 【v0.6.11】手动分行且每行不超过 12 个汉字（14px 字宽约 168px，竖屏弹窗
+     * 内容区约 184px 可用）：保证不会自动折行——自动折行会把逗号/句号甩到行首。 */
+    show_confirm_danger("忘记 WiFi 网络？",
+                        "将清除已保存的 WiFi 凭据\n"
+                        "设备回到配网热点模式\n"
+                        "测量数据与标定参数保留",
+                        wifi_forget_ok);
 }
 
 /**
@@ -2368,27 +2516,22 @@ static void wifi_open_cb(void)
     lv_obj_set_flex_flow(arow, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(arow, 8, 0);
 
-    s_wifi_scan_btn = plain_button(arow, "搜索 Wi-Fi", LV_PCT(46), 34);
+    s_wifi_scan_btn = role_button(arow, "搜索 Wi-Fi", LV_PCT(46), 34, UI_BTN_PRIMARY);
     lv_obj_set_flex_grow(s_wifi_scan_btn, 1);
-    lv_obj_set_style_bg_color(s_wifi_scan_btn, COL_PRIMARY, 0);
-    lv_obj_set_style_border_color(s_wifi_scan_btn, COL_PRIMARY, 0);
     {
         lv_obj_t *l = lv_obj_get_child(s_wifi_scan_btn, 0);
         if (l != NULL) {
-            lv_obj_set_style_text_color(l, lv_color_white(), 0);
             lv_obj_set_style_text_font(l, lvgl_port_get_font_bold(LVGL_PORT_FONT_14), 0);
         }
     }
     lv_obj_add_event_cb(s_wifi_scan_btn, wifi_scan_btn_clicked_cb, LV_EVENT_CLICKED, NULL);
     focus_add(s_wifi_scan_btn);
 
-    lv_obj_t *fbtn = plain_button(arow, "忘记网络", LV_PCT(46), 34);
+    lv_obj_t *fbtn = role_button(arow, "忘记网络", LV_PCT(46), 34, UI_BTN_DANGER);
     lv_obj_set_flex_grow(fbtn, 1);
-    lv_obj_set_style_border_color(fbtn, COL_DANGER, 0);
     {
         lv_obj_t *l = lv_obj_get_child(fbtn, 0);
         if (l != NULL) {
-            lv_obj_set_style_text_color(l, COL_DANGER, 0);
             lv_obj_set_style_text_font(l, lvgl_port_get_font_bold(LVGL_PORT_FONT_14), 0);
         }
     }
@@ -2423,7 +2566,8 @@ static void energy_reset_ok(void)
 {
     (void)power_measure_reset_energy(); /* 清零累计电能与运行时间（防跨核撕裂） */
     buzzer_play(BUZZER_TONE_OK);
-    show_notice("已清零", "电能与运行时间已重新开始统计。");
+    /* 【v0.6.10】成功反馈改轻提示；本页数值会在下一次 5Hz 刷新时归零 */
+    show_toast("已清零 · 电能统计重新开始");
 }
 
 /**
@@ -2434,8 +2578,11 @@ static void energy_reset_ok(void)
 static void energy_reset_clicked_cb(lv_event_t *e)
 {
     (void)e;
-    /* show_confirm：取消/确定双按钮确认框，确定后才走 energy_reset_ok */
-    show_confirm("清零统计？", "将把“累计电能”与“运行时间”归零，\n此操作不可撤销。", energy_reset_ok);
+    /* 【v0.6.10】破坏性确认框（"确定"红底）。
+     * 【v0.6.11】实拍发现"去手动换行后靠自动折行"仍会把逗号甩到行首，
+     * 改为手动分行、每行不超过 12 个汉字（不触发自动折行）。 */
+    show_confirm_danger("清零统计？", "累计电能与运行时间将归零\n此操作不可撤销",
+                        energy_reset_ok);
 }
 
 /**
@@ -2450,7 +2597,7 @@ static void energy_open_cb(void)
 
     lv_obj_t *cap = plain_label(c, "累计电能（含掉电恢复）", LVGL_PORT_FONT_12, COL_GRAY, false);
     (void)cap;
-    s_energy_wh_label = plain_label(c, "0.00000 Wh", LVGL_PORT_FONT_32, COL_PRIMARY, true);
+    s_energy_wh_label = plain_label(c, "0.00000 Wh", LVGL_PORT_FONT_28, COL_INK, true);
 
     char buf[48];
     snprintf(buf, sizeof(buf), "运行时间 %u:%02u:%02u", (unsigned)(s_last_snap.runtime_s / 3600u),
@@ -2461,12 +2608,10 @@ static void energy_open_cb(void)
     snprintf(buf, sizeof(buf), "%.5f Wh", (double)s_last_snap.energy_wh);
     lv_label_set_text(s_energy_wh_label, buf);
 
-    lv_obj_t *btn = plain_button(c, "清零统计", LV_PCT(100), 40);
-    /* 危险操作按钮用红色边框+红字提示风险（与"确定"类主按钮视觉区分） */
-    lv_obj_set_style_border_color(btn, COL_DANGER, 0);
+    /* 【v0.6.10】破坏性按钮：红底白字（原先是红框红字，视觉重量不足） */
+    lv_obj_t *btn = role_button(c, "清零统计", LV_PCT(100), 40, UI_BTN_DANGER);
     lv_obj_t *lbl = lv_obj_get_child(btn, 0);
     if (lbl != NULL) {
-        lv_obj_set_style_text_color(lbl, COL_DANGER, 0);
         lv_obj_set_style_text_font(lbl, lvgl_port_get_font_bold(LVGL_PORT_FONT_16), 0);
     }
     lv_obj_add_event_cb(btn, energy_reset_clicked_cb, LV_EVENT_CLICKED, NULL);
@@ -2612,8 +2757,9 @@ static void numkey_open(const char *title, const char *unit, float init, float m
     lv_obj_set_scrollbar_mode(p, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_pad_top(p, 22, 0); /* 让开共享状态栏 */
     lv_obj_set_style_pad_hor(p, 8, 0);
-    lv_obj_set_style_pad_bottom(p, 4, 0);
-    lv_obj_set_style_pad_row(p, 4, 0);
+    /* 【v0.6.10】底部按钮由 32 提到 40px 后总高会超出一屏，故收紧行间距与底边距 */
+    lv_obj_set_style_pad_bottom(p, 0, 0);
+    lv_obj_set_style_pad_row(p, 3, 0);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(p, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     s_numkey_box = p;
@@ -2632,7 +2778,7 @@ static void numkey_open(const char *title, const char *unit, float init, float m
 
     s_numkey_ta = lv_textarea_create(p);
     lv_obj_set_width(s_numkey_ta, LV_PCT(100));
-    lv_obj_set_height(s_numkey_ta, 34);
+    lv_obj_set_height(s_numkey_ta, 32); /* 【v0.6.10】34→32：给 40px 底部按钮腾高度 */
     lv_textarea_set_one_line(s_numkey_ta, true);
     /* accepted_chars：只允许数字与小数点，键盘之外也挡得住误输入 */
     lv_textarea_set_accepted_chars(s_numkey_ta, "0123456789.");
@@ -2646,30 +2792,39 @@ static void numkey_open(const char *title, const char *unit, float init, float m
 
     lv_obj_t *kb = lv_keyboard_create(p);
     lv_obj_set_width(kb, LV_PCT(100));
-    lv_obj_set_height(kb, 92); /* 4 行数字键 → 每键约 22px 高，恰好一屏放下 */
+    lv_obj_set_height(kb, 88); /* 【v0.6.10】92→88：底部按钮提到 40px 后整屏仍放得下（每键约 22px） */
     lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_NUMBER);
     lv_keyboard_set_textarea(kb, s_numkey_ta);
     lv_obj_set_style_text_font(kb, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
 
     lv_obj_t *row = plain_container(p);
-    lv_obj_set_size(row, LV_PCT(100), 32);
+    lv_obj_set_size(row, LV_PCT(100), 40); /* 【v0.6.10】32→40：最小舒适触控高度 */
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, 8, 0);
-    lv_obj_t *cancel = plain_button(row, "取消", LV_PCT(47), 32);
+    lv_obj_t *cancel = plain_button(row, "取消", LV_PCT(47), 40);
     lv_obj_set_flex_grow(cancel, 1); /* v0.6.2：均分防溢出 */
     lv_obj_add_event_cb(cancel, numkey_cancel_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *ok = plain_button(row, "确定", LV_PCT(47), 32);
+    lv_obj_t *ok = role_button(row, "确定", LV_PCT(47), 40, UI_BTN_PRIMARY);
     lv_obj_set_flex_grow(ok, 1);
-    lv_obj_set_style_bg_color(ok, COL_PRIMARY, 0);
-    lv_obj_set_style_border_color(ok, COL_PRIMARY, 0);
     {
         lv_obj_t *ol = lv_obj_get_child(ok, 0);
         if (ol != NULL) {
-            lv_obj_set_style_text_color(ol, lv_color_white(), 0);
             lv_obj_set_style_text_font(ol, lvgl_port_get_font_bold(LVGL_PORT_FONT_16), 0);
         }
     }
     lv_obj_add_event_cb(ok, numkey_ok_cb, LV_EVENT_CLICKED, NULL);
+
+    /* 【v0.6.10】按剩余空间反算键盘高度：底部按钮提到 40px 后，固定高度的键盘
+     * 会把按钮顶出屏幕底部。这里在布局完成后实测已占用高度，让键盘吸收剩余空间，
+     * 保证"取消/确定"在任何字号/文案长度下都完整可见。 */
+    lv_obj_update_layout(p); /* LVGL：立即完成一次布局，便于读取真实高度 */
+    const int used = (int)lv_obj_get_height(tl) + (int)lv_obj_get_height(s_numkey_hint) +
+                     (int)lv_obj_get_height(s_numkey_ta) + (int)lv_obj_get_height(row) + 4 * 3;
+    int avail = (int)lv_obj_get_content_height(p) - used;
+    if (avail < 64) {
+        avail = 64; /* 下限：再挤也不能让数字键点不中 */
+    }
+    lv_obj_set_height(kb, avail);
 }
 
 /* ============================================================
@@ -2960,17 +3115,22 @@ static void alarm_add_switch_row(lv_obj_t *c, int row, const char *name, bool on
                           LV_FLEX_ALIGN_CENTER);
     plain_label(r, name, LVGL_PORT_FONT_16, COL_INK, false);
 
-    /* 开关样式与"显示设置"的自动旋转开关一致（白旋钮+深灰描边） */
+    /* 【v0.6.10】开关样式与"显示设置"的自动旋转开关一致：浅灰轨道 + 纯白旋钮 */
     lv_obj_t *sw = lv_switch_create(r);
     lv_obj_set_size(sw, 46, 24);
-    lv_obj_set_style_bg_color(sw, COL_BORDER, 0);
+    lv_obj_set_ext_click_area(sw, 8); /* 可点击区域外扩 8px */
+    lv_obj_set_style_bg_color(sw, lv_color_hex(0xC7C7CC), 0);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(sw, COL_PRIMARY, LV_STATE_CHECKED);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_border_color(sw, COL_GRAY, LV_PART_KNOB);
-    lv_obj_set_style_border_width(sw, 1, LV_PART_KNOB);
+    lv_obj_set_style_border_width(sw, 0, LV_PART_KNOB);
+    /* 【v0.6.11】旋钮加一圈柔和阴影勾轮廓（与"显示设置"开关一致） */
+    lv_obj_set_style_shadow_color(sw, lv_color_black(), LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(sw, 3, LV_PART_KNOB);
+    lv_obj_set_style_shadow_opa(sw, LV_OPA_30, LV_PART_KNOB);
+    lv_obj_set_style_shadow_ofs_y(sw, 1, LV_PART_KNOB);
     lv_obj_set_style_pad_all(sw, 3, LV_PART_KNOB);
     lv_obj_set_style_radius(sw, LV_RADIUS_CIRCLE, LV_PART_KNOB);
     if (on) {
@@ -3063,8 +3223,8 @@ static void factory_reset_ok(void)
 
     if (ok_set && ok_nrg && ok_wifi) {
         buzzer_play(BUZZER_TONE_OK);
-        show_notice("已恢复出厂",
-                    "用户设置、电能统计与 WiFi 网络已清除，\n标定参数已保留。");
+        /* 【v0.6.10】成功反馈改轻提示 */
+        show_toast("已恢复出厂 · 标定参数已保留");
     } else {
         /* 逐项容错：结果框把没做成的项目列出来，用户可单独重试 */
         char text[128];
@@ -3084,10 +3244,12 @@ static void factory_reset_ok(void)
  */
 static void factory_open_cb(void)
 {
-    show_confirm("恢复出厂设置？",
-                 "将清除：\n· 用户设置\n· 电能统计\n· WiFi 网络\n"
-                 "标定参数保留。\n此操作不可恢复！",
-                 factory_reset_ok);
+    /* 【v0.6.11】手动分行、每行不超过 12 个汉字，避免自动折行把标点甩到行首 */
+    show_confirm_danger("恢复出厂设置？",
+                        "将清除用户设置与电能统计\n"
+                        "以及已保存的 WiFi 网络\n"
+                        "标定参数保留，不可恢复",
+                        factory_reset_ok);
 }
 
 /* ============================================================
@@ -3267,7 +3429,7 @@ void screen_settings_refresh(const data_store_snapshot_t *snap)
                 if (s_scr_off_btn != NULL) {
                     const uint8_t lvl = (cfg.screen_off_s < 4u) ? cfg.screen_off_s : 0u;
                     char want[32];
-                    snprintf(want, sizeof(want), "自动降亮：%s", s_scr_off_names[lvl]);
+                    snprintf(want, sizeof(want), "%s", s_scr_off_names[lvl]);
                     lv_obj_t *lbl = lv_obj_get_child(s_scr_off_btn, 0);
                     if (lbl != NULL && strcmp(lv_label_get_text(lbl), want) != 0) {
                         lv_label_set_text(lbl, want);

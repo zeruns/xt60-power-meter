@@ -58,14 +58,14 @@
  * 2026-10 波形重构：白底上灰格线+多色曲线视觉杂乱（视频实证"一片乱"），
  * 改黑底亮线后曲线成为绝对主体——Tektronix/Keysight/DSO Nano 均为此风格。 */
 #define COL_WAVE_BG   lv_color_hex(0x0A0E14) /* 波形区深黑底 */
-#define COL_WAVE_GRID lv_color_hex(0x2B333B) /* 格线暗灰（不抢眼） */
+#define COL_WAVE_GRID lv_color_hex(0x3A444E) /* 格线暗灰（v0.6.10 略提亮至约 1.95:1，强光下仍可辨） */
 #define COL_V lv_color_hex(0x3FB950) /* CH1 电压：亮绿 */
 #define COL_I lv_color_hex(0x58A6FF) /* CH2 电流：亮蓝 */
 #define COL_P lv_color_hex(0xF0883E) /* CH3 功率：亮橙 */
 #define COL_E lv_color_hex(0xA371F7) /* CH4 电能：亮紫 */
 #define COL_DARK lv_color_hex(0x1A1A1A) /* 近黑文字（白底主文字/装饰点） */
 #define COL_GRAY lv_color_hex(0x6B7280) /* 中灰文字（次级信息：单位/时间轴） */
-#define COL_CARD_BD lv_color_hex(0xB4BEC9) /* 边框：与白底拉开可辨差异 */
+#define COL_CARD_BD lv_color_hex(0x8A94A0) /* 边框：v0.6.10 加深至约 3.1:1，与白底拉开可辨差异 */
 #define COL_PANEL_BG lv_color_hex(0xF1F4F8) /* 设置滑板浅灰蓝底 */
 #define COL_PRIMARY lv_color_hex(0x0066CC) /* 品牌蓝（与设置页一致，用于开关开启态） */
 
@@ -555,8 +555,10 @@ static void update_header(void)
         lv_chart_set_series_color(s_chart, s_ser_b, channel_color(d->ch_b));
     }
     for (int k = 0; k < 3; k++) {
-        lv_obj_set_style_text_color(s_axis_a[k], channel_color(d->ch_a), 0); /* 刻度文字着色 */
-        lv_obj_set_style_text_color(s_axis_b[k], channel_color(d->ch_b), 0);
+        /* 【v0.6.10】刻度文字改中性灰：原先与曲线同色（橙/绿/蓝），容易把刻度
+         * 误读成数据；曲线颜色只留给曲线本身。 */
+        lv_obj_set_style_text_color(s_axis_a[k], lv_color_hex(0x8B949E), 0);
+        lv_obj_set_style_text_color(s_axis_b[k], lv_color_hex(0x8B949E), 0);
         if (d->has_b) {
             lv_obj_set_hidden(s_axis_b[k], false);
         } else {
@@ -1457,20 +1459,24 @@ static void create_panel(lv_obj_t *scr, const wave_geom_t *g)
     lv_obj_set_style_text_font(smooth_lbl, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
     lv_obj_set_style_text_color(smooth_lbl, COL_DARK, 0);
     lv_obj_t *sw = lv_switch_create(smooth_row); /* lv_switch_create：创建开关控件 */
-    /* 与设置页自动旋转开关统一样式：关闭轨道灰、开启轨道品牌蓝、
-     * 白色旋钮带 1px 灰边框（避免白底上旋钮"消失"）。
+    /* 【v0.6.10】与设置页开关统一：关闭轨道浅灰 #C7C7CC、开启品牌蓝、旋钮纯白无边框。
      * LV_STATE_CHECKED=开关开启态、LV_PART_KNOB=旋钮子部件——LVGL 样式可以
      * 按「部件+状态」分别设置，同一个对象不同状态/子件各配各的外观。 */
     lv_obj_set_size(sw, 46, 24);
-    lv_obj_set_style_bg_color(sw, COL_CARD_BD, 0);
+    lv_obj_set_ext_click_area(sw, 8); /* 可点击区域外扩 8px */
+    lv_obj_set_style_bg_color(sw, lv_color_hex(0xC7C7CC), 0);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(sw, COL_PRIMARY, LV_STATE_CHECKED);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_KNOB);
-    /* 旋钮边框用深灰：与设置页自动旋转开关一致，白底上清晰可辨 */
-    lv_obj_set_style_border_color(sw, COL_GRAY, LV_PART_KNOB);
-    lv_obj_set_style_border_width(sw, 1, LV_PART_KNOB);
+    lv_obj_set_style_border_width(sw, 0, LV_PART_KNOB);
+    /* 【v0.6.11 实机反馈】纯白旋钮在白底上会"消失"，加一圈柔和阴影勾出轮廓
+     * （与设置页开关一致）。 */
+    lv_obj_set_style_shadow_color(sw, lv_color_black(), LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(sw, 3, LV_PART_KNOB);
+    lv_obj_set_style_shadow_opa(sw, LV_OPA_30, LV_PART_KNOB);
+    lv_obj_set_style_shadow_ofs_y(sw, 1, LV_PART_KNOB);
     lv_obj_set_style_pad_all(sw, 3, LV_PART_KNOB);
     lv_obj_set_style_radius(sw, LV_RADIUS_CIRCLE, LV_PART_KNOB);
     settings_t scfg;

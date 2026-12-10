@@ -19,15 +19,15 @@
 
 #include "lcd_nv3030b.h"
 
-/** 常用字号枚举（与真机 lvgl_port.h 完全一致） */
+/** 常用字号枚举（与真机 lvgl_port.h 完全一致；v0.6.10 起 32→28、36→34） */
 typedef enum {
     LVGL_PORT_FONT_12 = 0,
     LVGL_PORT_FONT_14,
     LVGL_PORT_FONT_16,
     LVGL_PORT_FONT_20,
     LVGL_PORT_FONT_24,
-    LVGL_PORT_FONT_32,
-    LVGL_PORT_FONT_36, /* 首页大数字用（与真机同步新增） */
+    LVGL_PORT_FONT_28,
+    LVGL_PORT_FONT_34, /* 首页大数字用（与真机同步） */
     LVGL_PORT_FONT_40,
     LVGL_PORT_FONT_MAX,
 } lvgl_port_font_size_t;

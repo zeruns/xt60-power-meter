@@ -321,6 +321,7 @@ int main(void)
 {
     sim_init();
     sim_run_scenes();
+    sim_audit_touch_targets(); /* v0.6.10：触控目标自检（纯信息输出） */
     printf("[sim] 完成\n");
     return 0;
 }

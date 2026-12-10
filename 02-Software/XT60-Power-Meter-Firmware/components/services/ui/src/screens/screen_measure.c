@@ -3,7 +3,7 @@
  * @brief 测量数据页：四行满宽彩色条（参考桌面 USB 表的经典版式）
  *
  * 版式（284×240，面板四角圆角 R≈22）：
- *   ┌ x=6 ───────────────────── x=277 ┐
+ *   ┌ x=8 ───────────────────── x=276 ┐
  *   │ 00:34:38    •••    (WiFi) 88%  │ 状态栏（ui_nav 共享浮层，22px 高）
  *   │┌──────────────────────────────┐│ y=22  高 44
  *   ││ 19.97670                    V││ 电压：绿底
@@ -15,23 +15,24 @@
  *   ││ 0.37683                     W││ 功率：红底
  *   │└──────────────────────────────┘│
  *   │┌──────────────────────────────┐│ y=160
- *   ││ 0.11800                    Wh││ 电能：紫底（点击此行在 Wh/Ah 间切换）
+ *   ││ 0.11800                  ↔Wh││ 电能：紫底（点击此行在 Wh/Ah 间切换，↔ 为可点提示）
  *   │└──────────────────────────────┘│
  *   │   V 14.10/13.88  I 2.05/0.12   │ 峰谷小字行 1（V/I，斜杠前峰后谷）
  *   │  P 28.9/1.6  32.5℃ 45%RH      │ 小字行 2：P 峰谷 + 温湿度
  *   └────────────────────────────────┘
- *   （告警横幅：alert_mask 非 0 时顶部红条 "！过压 过流"，覆盖状态栏下沿）
+ *   （告警横幅：alert_mask 非 0 时红条贴在四行下沿，覆盖底部两行小字——
+ *     状态栏时间与四行主读数始终可见，见 screen_measure_create 的位置说明）
  *
  * 设计说明：
- *   · 数字用 36px Bold 白字填满 44px 行高（"贴近容器大小"，远看可读）；
+ *   · 数字用 34px Bold 白字填满 44px 行高（"贴近容器大小"，远看可读）；
  *     竖屏（90°/270°）多出的垂直空间用于加大到 40px Bold / 54px 行高；
- *   · 行左右只留 6px：四行都落在垂直中段，该区域内面板
+ *   · 行左右只留 8px（4/8 栅格）：四行都落在垂直中段，该区域内面板
  *     圆角不侵入，因此可以像成品表一样做到近满宽；
  *   · 单位小字（Bold 16）贴右内边距，电流行单位左侧再放方向箭头；
  *     箭头方向随屏幕角度自适应（0°→右 / 90°→下 / 180°→左 / 270°→上），
  *     负电流取反向——电流物理流向固定，屏幕转了箭头跟着转；
  *   · 动态小数位（≤9 字符）：|v|<1 用 5 位、<100 用 4 位、<10000 用 2 位；
- *     40px Bold 下最宽约 213px（极端 8 字符 182px），加单位/箭头不撞行宽；
+ *     34px Bold 下最宽约 183px（横屏行内可用 252px），加单位/箭头不撞行宽；
  *   · K2 长按打开"快速菜单"（全程按键可操作：清除电能统计 / 刷新率 1~30Hz）。
  *
  * 刷新与交互的关键设计（初学者阅读本文件前先看这里）：
@@ -62,7 +63,7 @@
 #include "ui_msgbox.h" /* 【v0.6.8】清零前弹确认框（与设置页同一共享实现） */
 
 /* 四行配色（白字底）：与波形页同数字项的颜色语义保持一致 */
-#define COL_V  lv_color_hex(0x1E9E4F) /* 电压 绿 */
+#define COL_V  lv_color_hex(0x158040) /* 电压 绿（v0.6.10 加深：白字对比度 3.47→5.01:1） */
 #define COL_I  lv_color_hex(0x1B6FD6) /* 电流 蓝 */
 #define COL_P  lv_color_hex(0xD0392B) /* 功率 红 */
 #define COL_E  lv_color_hex(0x7D3CB5) /* 电能 紫 */
@@ -72,10 +73,11 @@
 #define COL_PRIMARY lv_color_hex(0x0066CC) /**< 品牌蓝：焦点边框 / 当前档位 */
 #define COL_INK     lv_color_hex(0x1A1A1A) /**< 近黑正文 */
 #define COL_CARD    lv_color_hex(0xF1F4F8) /* 卡片底：与白底拉开可辨差异 */
-#define COL_BORDER  lv_color_hex(0xB4BEC9) /* 边框：约 2.2:1 对比度，边界清晰 */
+#define COL_BORDER  lv_color_hex(0x8A94A0) /* 边框：v0.6.10 加深至约 3.1:1，控件边界清晰 */
 
-/** 内容左右边距：四行都在垂直中段，圆角不侵入，故可做到近满宽 */
-#define SAFE_X 6
+/** 内容左右边距：四行都在垂直中段，圆角不侵入，故可做到近满宽
+ *  v0.6.10 由 6 收敛到 8（4/8 栅格）：行宽 284-16=268，仍容得下最长数字+单位 */
+#define SAFE_X 8
 #define ROW_GAP 2 /**< 相邻数据行间距（px） */
 /** 行内左右内边距 */
 #define ROW_PAD 8
@@ -125,9 +127,9 @@ static measure_geom_t measure_geom(void)
          * （22+4×44+3×2），206..238 两行正好落进底部空档，不压数据条。 */
         g.peak_y = 206;
         g.rate_btn_w = 48;
-        g.val_font = LVGL_PORT_FONT_36;
+        g.val_font = LVGL_PORT_FONT_34;
     } else {
-        /* 竖屏 240×284（90°/270°）：行高 44→54、数字 36→40px。
+        /* 竖屏 240×284（90°/270°）：行高 44→54、数字 34→40px。
          * 40px Bold 下最宽 8 字符≈182px，加单位/箭头 ≤207px < 行内可用
          * 212px，不溢出。行间距同为 2（与横屏 ROW_GAP 相同）：四行底
          * 30+4×54+3×2=252，
@@ -186,10 +188,11 @@ static void energy_row_click_cb(lv_event_t *e); /* 电能行点击：Wh/Ah 切�
  * @param bg       彩色底色（COL_V/COL_I/COL_P/COL_E 之一）
  * @param m        [out] 输出三个子控件指针，供 screen_measure_refresh() 使用
  * @param with_arrow 是否在单位左侧放方向箭头（仅电流行为 true）
+ * @param with_switch_hint 是否在单位左侧放"可点击切换"提示符（仅电能行为 true）
  */
 static void create_row(lv_obj_t *parent, int y, int row_w, int row_h,
                        lvgl_port_font_size_t val_font, lv_color_t bg, metric_t *m,
-                       bool with_arrow)
+                       bool with_arrow, bool with_switch_hint)
 {
     lv_obj_t *row = lv_obj_create(parent); /* LVGL：新建通用对象（容器） */
     lv_obj_remove_style_all(row); /* LVGL：清掉主题默认样式，从"裸对象"起步自己画 */
@@ -207,7 +210,7 @@ static void create_row(lv_obj_t *parent, int y, int row_w, int row_h,
                           LV_FLEX_ALIGN_CENTER);
     m->row = row;
 
-    /* 左：大数字（白字），Bold 填满行高（横屏 36px/44px 行，竖屏 40px/54px 行） */
+    /* 左：大数字（白字），Bold 填满行高（横屏 34px/44px 行，竖屏 40px/54px 行） */
     m->value = lv_label_create(row); /* LVGL：新建文本标签 */
     lv_label_set_text(m->value, "0.00000"); /* LVGL：设文本（先放占位，刷新时替换） */
     /* LVGL：设字体；lvgl_port_get_font_bold() 取项目预生成的中文 Bold 字体 */
@@ -220,9 +223,23 @@ static void create_row(lv_obj_t *parent, int y, int row_w, int row_h,
     /* LVGL：LV_SIZE_CONTENT 表示尺寸随内容自适应（箭头+单位的整体宽度不写死） */
     lv_obj_set_size(right, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_scrollable(right, false);
+    /* 【v0.6.10】容器默认会吃掉点击：右侧单位区若可点击，点"Wh"时事件不会
+     * 落到电能行上（Wh/Ah 切换会失灵）。显式关闭，保持整行可点。 */
+    lv_obj_set_clickable(right, false);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW); /* 箭头与单位横排 */
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(right, 3, 0); /* LVGL：flex 子项之间的列间距 3px */
+
+    if (with_switch_hint) {
+        /* 【v0.6.10 可发现性】电能行可点击切换 Wh/Ah，但此前没有任何视觉提示，
+         * 用户无从得知"这里能点"。在单位左侧加一个双向箭头提示符（↔，14px、
+         * 70% 不透明度白字），宽度仅约 14px，不影响最长数字的排版。 */
+        lv_obj_t *hint = lv_label_create(right);
+        lv_label_set_text(hint, "↔");
+        lv_obj_set_style_text_font(hint, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
+        lv_obj_set_style_text_color(hint, lv_color_white(), 0);
+        lv_obj_set_style_text_opa(hint, LV_OPA_70, 0); /* 半透明：提示而非主信息 */
+    }
 
     if (with_arrow) {
         m->arrow = lv_label_create(right);
@@ -262,10 +279,10 @@ void screen_measure_create(lv_obj_t *tile)
     const int row_w = (int)g.w - 2 * SAFE_X;
     const int row_h = (int)g.row_h;
     const int row_pitch = row_h + (int)g.row_gap;
-    create_row(tile, (int)g.row_top, row_w, row_h, g.val_font, COL_V, &s_v, false);
-    create_row(tile, (int)g.row_top + row_pitch, row_w, row_h, g.val_font, COL_I, &s_i, true);
-    create_row(tile, (int)g.row_top + 2 * row_pitch, row_w, row_h, g.val_font, COL_P, &s_p, false);
-    create_row(tile, (int)g.row_top + 3 * row_pitch, row_w, row_h, g.val_font, COL_E, &s_e, false);
+    create_row(tile, (int)g.row_top, row_w, row_h, g.val_font, COL_V, &s_v, false, false);
+    create_row(tile, (int)g.row_top + row_pitch, row_w, row_h, g.val_font, COL_I, &s_i, true, false);
+    create_row(tile, (int)g.row_top + 2 * row_pitch, row_w, row_h, g.val_font, COL_P, &s_p, false, false);
+    create_row(tile, (int)g.row_top + 3 * row_pitch, row_w, row_h, g.val_font, COL_E, &s_e, false, true);
     /* 电能数据条可点击：在 Wh / Ah 之间切换显示（需求 2026-10：底部取消恒显 Ah）。
      * 该行需要接收点击，故显式加 CLICKABLE 并挂点击回调（挂在整个色条上，
      * 比只让数字可点更好按）。 */
@@ -293,8 +310,11 @@ void screen_measure_create(lv_obj_t *tile)
     lv_obj_set_style_text_align(s_lbl_env, LV_TEXT_ALIGN_CENTER, 0); /* LVGL：文本居中对齐 */
     lv_obj_set_pos(s_lbl_env, 0, g.peak_y + 16); /* 行高约 16px，紧接行 1 */
 
-    /* 告警横幅：顶部红条（覆盖在状态栏区域上层），alert_mask 为 0 时隐藏。
-     * 用绝对定位压在 row_top 之上，不挤动四行数据条布局。 */
+    /* 告警横幅：alert_mask 为 0 时隐藏。
+     * 【v0.6.10 位置修正】原先压在 row_top 之上（y=row_top-18），但共享状态栏
+     * 是屏幕级浮层且创建在 tileview 之后，会把这块区域整条盖住——告警横幅实际
+     * 根本看不见。现在改为贴在四行数据条下沿（覆盖底部两行峰谷/环境小字），
+     * 保证状态栏时间与四行主读数始终可见，安全信息也不会被遮挡。 */
     s_lbl_alert = lv_label_create(tile);
     lv_label_set_text(s_lbl_alert, "！告警");
     lv_obj_set_style_text_font(s_lbl_alert, lvgl_port_get_font_bold(LVGL_PORT_FONT_14), 0);
@@ -303,11 +323,11 @@ void screen_measure_create(lv_obj_t *tile)
     lv_obj_set_style_bg_opa(s_lbl_alert, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_lbl_alert, 4, 0);
     lv_obj_set_style_pad_hor(s_lbl_alert, 4, 0);
-    /* 宽度撑满内容区、高 16px：贴着 row_top 上沿（横屏 4..20，竖屏 12..28），
-     * 与状态栏共享浮层轻微交叠可接受（安全相关提示优先可见）。 */
     lv_obj_set_width(s_lbl_alert, g.w - 2 * SAFE_X);
     lv_obj_set_style_text_align(s_lbl_alert, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(s_lbl_alert, SAFE_X, (int)g.row_top - 18);
+    /* 四行底沿 = row_top + 4×row_h + 3×row_gap（横屏 204 / 竖屏 252） */
+    const int rows_bottom = (int)g.row_top + 4 * (int)g.row_h + 3 * (int)g.row_gap;
+    lv_obj_set_pos(s_lbl_alert, SAFE_X, rows_bottom);
     /* 初始无告警：隐藏（refresh 里按 alert_mask 显隐） */
     lv_obj_add_flag(s_lbl_alert, LV_OBJ_FLAG_HIDDEN);
 
@@ -315,7 +335,7 @@ void screen_measure_create(lv_obj_t *tile)
 }
 
 /**
- * @brief 动态小数位格式化：保证输出 ≤9 字符（36px Bold 下约 194px，加单位不撞行宽）
+ * @brief 动态小数位格式化：保证输出 ≤9 字符（34px Bold 下约 183px，加单位不撞行宽）
  *
  *   |v| < 1        → 5 位小数（0.01886）
  *   1 ≤ |v| < 100  → 4 位小数（19.9767）
@@ -496,9 +516,10 @@ void screen_measure_refresh(const data_store_snapshot_t *snap)
  * 状态机：s_menu（控件）恒存在，s_menu_open（已开）/ s_menu_animating
  * （升降动画中）两个标志组合判断忙闲，动画期间拒绝重复开/关（防重入）。
  * ============================================================ */
-#define MENU_H 164 /* 内边距16 + 把手8+4 + 标题区38+4 + 清除38+4 + 说明14+4 + 档位行34 */
+#define MENU_H 190 /* v0.6.10 由 164 提到 190：清除/档位按钮 34~38 → 40px、说明文字 12→14px 后内容变高 */
 #define MENU_FOCUS_CNT 2 /* 0=清除行，1=刷新率行 */
 static lv_obj_t *s_menu = NULL;  /**< 快速菜单滑板容器 */
+static lv_obj_t *s_scrim = NULL; /**< 菜单打开时铺在数据行之上的 25% 黑色遮罩 */
 static bool s_menu_open = false; /**< 菜单是否完全展开（动画结束后置位） */
 static bool s_menu_animating = false; /**< 滑板升降动画进行中（防重入） */
 static int s_focus = 0;          /**< 按键焦点行：0=清除行，1=刷新率行 */
@@ -589,6 +610,18 @@ static void menu_rate_refresh(void)
 static void menu_close(void); /* 前向声明：手势回调先于定义使用 */
 
 /**
+ * @brief 遮罩/把手点击回调：等同"下滑关闭菜单"
+ *
+ * 【v0.6.10】菜单打开时铺 25% 黑遮罩（模态层级提示），点击遮罩或顶部把手
+ * 都能收起菜单——此前只能靠下滑手势或长按按键，触屏用户少一条退路。
+ */
+static void scrim_click_cb(lv_event_t *e)
+{
+    (void)e;
+    menu_close();
+}
+
+/**
  * @brief LVGL 动画执行回调：把菜单滑到 y=v
  * @param var 动画作用对象（lv_anim_set_var 传入的 s_menu）
  * @param v   本帧的 y 坐标
@@ -606,6 +639,9 @@ static void menu_close_done(lv_anim_t *a)
 {
     (void)a;
     lv_obj_set_hidden(s_menu, true); /* LVGL：隐藏对象（不绘制也不响应输入） */
+    if (s_scrim != NULL) {
+        lv_obj_set_hidden(s_scrim, true); /* 【v0.6.10】遮罩随菜单一起收起 */
+    }
     s_menu_animating = false;
     s_menu_open = false;
 }
@@ -656,7 +692,7 @@ static void menu_close(void)
     lv_anim_init(&anim); /* LVGL：初始化动画描述符为默认值 */
     lv_anim_set_var(&anim, s_menu); /* LVGL：动画作用对象 */
     lv_anim_set_values(&anim, g.h - MENU_H, g.h); /* 沉回屏外（起值→终值） */
-    lv_anim_set_duration(&anim, 180); /* LVGL：动画时长 180ms */
+    lv_anim_set_duration(&anim, 200); /* 【v0.6.10 动效统一】收起 200ms（缓入） */
     lv_anim_set_path_cb(&anim, lv_anim_path_ease_in); /* LVGL：缓入曲线（先慢后快，像"掉下去"） */
     lv_anim_set_exec_cb(&anim, anim_menu_y); /* LVGL：每帧调用它写入新 y */
     lv_anim_set_completed_cb(&anim, menu_close_done); /* LVGL：播完回调（隐藏+清标志） */
@@ -674,7 +710,8 @@ static void menu_clear_confirmed(void)
 {
     (void)power_measure_reset_energy(); /* 业务：清零电能统计（含运行时间） */
     (void)buzzer_play(BUZZER_TONE_OK);  /* 业务：播成功提示音（非阻塞） */
-    ui_msgbox_notice("已清零", "电能与运行时间已重新开始统计。");
+    /* 【v0.6.10】成功反馈改为轻提示：不再弹模态框打断操作，1.5s 后自动消失 */
+    ui_toast("已清零 · 电能统计重新开始");
 }
 
 /**
@@ -690,9 +727,12 @@ static void menu_ask_clear(void)
     if (s_menu_open) {
         menu_close();
     }
-    ui_msgbox_confirm("清除电能统计？",
-                      "将把“累计电能”与“运行时间”归零，\n此操作不可撤销。",
-                      menu_clear_confirmed);
+    /* 【v0.6.10】改用破坏性确认框（"确定"红底）。
+     * 【v0.6.11】实拍发现交给控件自动折行仍会把逗号甩到行首，改为手动分行、
+     * 每行不超过 12 个汉字（不触发自动折行）；文案与设置页"电能统计"保持一致。 */
+    ui_msgbox_confirm_danger("清除电能统计？",
+                             "累计电能与运行时间将归零\n此操作不可撤销",
+                             menu_clear_confirmed);
 }
 
 /**
@@ -749,7 +789,10 @@ static void menu_rate_clicked_cb(lv_event_t *e)
  *
  * 滑板初始放在屏幕下沿之外（y=g.h）并隐藏，打开动画把它升上来。
  * 结构自上而下：拖拽把手 → 标题+按键提示 → 清除按钮 → 刷新率说明+档位行。
- * 触摸目标尺寸都 ≥34px 高、按钮整行可点，手指不踩空。
+ * 【v0.6.10 触控规范化】按钮高度统一 40px（≈5.0mm，1.83″/203PPI 下的最小
+ * 舒适触控目标），说明文字由 12px 提到 14px（12px≈1.5mm 偏小）。
+ * 菜单打开时在数据行之上铺一层 25% 黑色遮罩（点击遮罩等同"下滑关闭"），
+ * 让"当前操作对象"从背景读数里分离出来。
  *
  * @param tile 测量页容器（菜单是它的最后一个子对象，浮在数据行之上）
  */
@@ -763,9 +806,23 @@ static void create_quick_menu(lv_obj_t *tile)
     s_focus = 0;
     s_clear_btn = NULL;
     s_rate_row = NULL;
+    s_scrim = NULL;
     for (int i = 0; i < 5; i++) {
         s_rate_btns[i] = NULL;
     }
+
+    /* 【v0.6.10】遮罩层：先于菜单创建（层级在下），默认隐藏。
+     * 20% 不透明度既能提示"当前是模态层"，又不会把背景读数压到看不见。 */
+    s_scrim = lv_obj_create(tile);
+    lv_obj_remove_style_all(s_scrim);
+    lv_obj_set_size(s_scrim, g.w, g.h);
+    lv_obj_set_pos(s_scrim, 0, 0);
+    lv_obj_set_style_bg_color(s_scrim, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_scrim, LV_OPA_20, 0); /* LVGL 仅有 10% 步进的 LV_OPA_* 常量，取 20% */
+    lv_obj_set_scrollable(s_scrim, false);
+    lv_obj_add_flag(s_scrim, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_scrim, scrim_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_hidden(s_scrim, true);
 
     s_menu = lv_obj_create(tile);
     lv_obj_remove_style_all(s_menu); /* 剥掉主题样式，完全自绘 */
@@ -782,14 +839,19 @@ static void create_quick_menu(lv_obj_t *tile)
     lv_obj_set_flex_flow(s_menu, LV_FLEX_FLOW_COLUMN); /* LVGL：flex 纵排，自上而下铺内容 */
     lv_obj_set_hidden(s_menu, true); /* 初始隐藏，等 open 动画前再显示 */
 
-    /* 顶部拖拽把手（视觉可滑提示，居中 36x4 圆条） */
+    /* 顶部拖拽把手（视觉可滑提示，居中 36x4 圆条）。
+     * 【v0.6.10】把手所在整行改为可点击（等同关闭菜单），并把行高 8→12、
+     * 外扩点击区 4px，让"点把手也能收起"这条退路真正点得中。 */
     lv_obj_t *handle_row = lv_obj_create(s_menu);
     lv_obj_remove_style_all(handle_row);
-    lv_obj_set_size(handle_row, LV_PCT(100), 8); /* LVGL：LV_PCT(100)=父容器内容宽的 100% */
+    lv_obj_set_size(handle_row, LV_PCT(100), 12); /* LVGL：LV_PCT(100)=父容器内容宽的 100% */
     lv_obj_set_scrollable(handle_row, false);
     lv_obj_set_flex_flow(handle_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(handle_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER); /* 把手居中 */
+    lv_obj_add_flag(handle_row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(handle_row, scrim_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_ext_click_area(handle_row, 4); /* LVGL：把可点击区域向外扩 4px */
     lv_obj_t *handle = lv_obj_create(handle_row);
     lv_obj_remove_style_all(handle);
     lv_obj_set_size(handle, 36, 4);
@@ -803,6 +865,7 @@ static void create_quick_menu(lv_obj_t *tile)
     lv_obj_remove_style_all(hdr);
     lv_obj_set_size(hdr, LV_PCT(100), LV_SIZE_CONTENT); /* 高度随两行文字内容自适应 */
     lv_obj_set_scrollable(hdr, false);
+    lv_obj_set_clickable(hdr, false); /* 标题区不拦点击 */
     lv_obj_set_flex_flow(hdr, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(hdr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
@@ -813,24 +876,25 @@ static void create_quick_menu(lv_obj_t *tile)
 
     lv_obj_t *hint = lv_label_create(hdr);
     lv_label_set_text(hint, "K1/K2 上下 · 双击确定 · 长按退出"); /* 纯按键操作说明 */
-    lv_obj_set_style_text_font(hint, lvgl_port_get_font(LVGL_PORT_FONT_12), 0);
+    lv_obj_set_style_text_font(hint, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
     lv_obj_set_style_text_color(hint, COL_ENV, 0);
 
-    /* ① 清除电能统计（焦点行 0） */
-    s_clear_btn = menu_btn(s_menu, "清除电能统计数据", LV_PCT(100), 38, LVGL_PORT_FONT_16);
+    /* ① 清除电能统计（焦点行 0）；高度 40px（≈5.0mm 最小舒适触控目标） */
+    s_clear_btn = menu_btn(s_menu, "清除电能统计数据", LV_PCT(100), 40, LVGL_PORT_FONT_16);
     /* LVGL：注册事件回调——按钮被点击(LV_EVENT_CLICKED)时调用 menu_clear_clicked_cb */
     lv_obj_add_event_cb(s_clear_btn, menu_clear_clicked_cb, LV_EVENT_CLICKED, NULL);
 
     /* ② 数据刷新率（焦点行 1；按钮行自身描边作为焦点指示） */
     lv_obj_t *cap = lv_label_create(s_menu);
     lv_label_set_text(cap, "数据刷新率（低档位做滑动平均，读数更稳）"); /* 说明为什么低档更稳 */
-    lv_obj_set_style_text_font(cap, lvgl_port_get_font(LVGL_PORT_FONT_12), 0);
+    lv_obj_set_style_text_font(cap, lvgl_port_get_font(LVGL_PORT_FONT_14), 0);
     lv_obj_set_style_text_color(cap, COL_ENV, 0);
 
     s_rate_row = lv_obj_create(s_menu);
     lv_obj_remove_style_all(s_rate_row);
-    lv_obj_set_size(s_rate_row, LV_PCT(100), 34);
+    lv_obj_set_size(s_rate_row, LV_PCT(100), 40);
     lv_obj_set_scrollable(s_rate_row, false);
+    lv_obj_set_clickable(s_rate_row, false); /* 点击交给行内 5 个按钮，行本身不拦 */
     lv_obj_set_flex_flow(s_rate_row, LV_FLEX_FLOW_ROW);
     /* LVGL：均分空隙（SPACE_EVENLY），五档按钮等距排开 */
     lv_obj_set_flex_align(s_rate_row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
@@ -842,7 +906,7 @@ static void create_quick_menu(lv_obj_t *tile)
         /* 按钮宽随分辨率：横屏 48（5 个+间隙在 264 内宽内），
          * 竖屏收窄到 38（5×38=190，在 220 内宽内仍均布可点）。 */
         s_rate_btns[i] =
-            menu_btn(s_rate_row, s_rate_texts[i], g.rate_btn_w, 34, LVGL_PORT_FONT_12);
+            menu_btn(s_rate_row, s_rate_texts[i], g.rate_btn_w, 40, LVGL_PORT_FONT_14);
         /* 五个按钮共用一个回调，把各自档位值塞进 user_data 区分 */
         lv_obj_add_event_cb(s_rate_btns[i], menu_rate_clicked_cb, LV_EVENT_CLICKED,
                             (void *)(intptr_t)s_rate_vals[i]);
@@ -869,12 +933,15 @@ void screen_measure_open_menu(void)
     menu_rate_refresh();
     menu_focus_refresh();
     lv_obj_set_hidden(s_menu, false); /* 先显示再动画，否则升起来看不见 */
+    if (s_scrim != NULL) {
+        lv_obj_set_hidden(s_scrim, false); /* 【v0.6.10】同步铺开遮罩，提示进入模态层 */
+    }
     s_menu_animating = true;
     lv_anim_t anim;
     lv_anim_init(&anim);
     lv_anim_set_var(&anim, s_menu);
     lv_anim_set_values(&anim, g.h, g.h - MENU_H); /* 自底部升起（屏外→屏内） */
-    lv_anim_set_duration(&anim, 220); /* 升起比落下稍慢（220 vs 180ms），出场更从容 */
+    lv_anim_set_duration(&anim, 250); /* 【v0.6.10 动效统一】升起 250ms（缓出），与收起 200ms 成对 */
     lv_anim_set_path_cb(&anim, lv_anim_path_ease_out); /* LVGL：缓出曲线（先快后慢，像"刹车"） */
     lv_anim_set_exec_cb(&anim, anim_menu_y);
     lv_anim_set_completed_cb(&anim, menu_open_done);

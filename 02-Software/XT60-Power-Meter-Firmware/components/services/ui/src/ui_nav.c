@@ -62,8 +62,8 @@
 #define TOPBAR_SAFE_X 28
 
 /** 电池电量阈值（百分比）与对应颜色 */
-#define BAT_COLOR_HIGH lv_color_hex(0x1E9E4F) /* ≥50 绿 */
-#define BAT_COLOR_MID  lv_color_hex(0xE8A00C) /* 20~49 黄 */
+#define BAT_COLOR_HIGH lv_color_hex(0x158040) /* ≥50 绿（v0.6.10 加深：白底对比度 3.47→5.01:1） */
+#define BAT_COLOR_MID  lv_color_hex(0xA66300) /* 20~49 黄（v0.6.10 加深：白底 2.22→4.77:1） */
 #define BAT_COLOR_LOW  lv_color_hex(0xD0392B) /* 0~19 红 */
 #define BAT_COLOR_NONE lv_color_hex(0xB9BFC7) /* 无数据 灰 */
 #define BAT_FULL_MV 4150u  /**< 满电电压（mV，TP4057 充电截止约 4.15V） */
@@ -92,8 +92,8 @@ static lv_obj_t *s_wifi_slash = NULL;   /**< 断连斜杠（覆盖在图标上�
 static lv_obj_t *s_lbl_wifi_ap = NULL;  /**< "AP" 徽标小字（仅热点模式显示） */
 
 /** WiFi 图标配色（与状态栏电池同风格：健康=绿、热点=品牌蓝、无=灰） */
-#define WIFI_COLOR_ON   lv_color_hex(0x1E9E4F) /* 已连接（信号好/中） */
-#define WIFI_COLOR_WEAK lv_color_hex(0xE8A00C) /* 已连接但信号弱 */
+#define WIFI_COLOR_ON   lv_color_hex(0x158040) /* 已连接（信号好/中） */
+#define WIFI_COLOR_WEAK lv_color_hex(0xA66300) /* 已连接但信号弱 */
 #define WIFI_COLOR_BAD  lv_color_hex(0xD64545) /* 已连接但信号很差 */
 #define WIFI_COLOR_AP   lv_color_hex(0x0066CC) /* 配网热点模式 */
 #define WIFI_COLOR_OFF  BAT_COLOR_NONE         /* 未连接/未启动 */

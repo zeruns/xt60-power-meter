@@ -153,7 +153,7 @@ IO46 触摸 INT       IO47 I2C SDA       IO48 LCD_TE       EN   CHIP_PU
 | 触摸坐标映射 | 触摸 IC 输出**物理玻璃坐标**（px∈0..239, py∈0..283），不随显示方向变化。本层只做与旋转无关的固定校准（0° 实测锚点）：`(Px, Py) = (283 − py, 239 − px)`，把玻璃坐标换到 284×240 面板物理坐标；各角度的物理→逻辑旋转**交给 LVGL 内置**（`lv_display_set_rotation` + `lv_display_rotate_point`）。⚠ `read_cb` 只能返回物理坐标：若本层再按角度自行映射，会被 LVGL 二次旋转（90/180/270° 方向错乱）。原逐档位 `s_touch_map[]` 表已废弃 |
 | 旋转切换 | 统一入口 `lvgl_port_set_rotation(rot)`：只调用 `lv_display_set_rotation()`（LVGL 软件旋转，flush 时逐块 `lv_draw_sw_rotate`），并让 `lcd_nv3030b_set_rotation()` **仅记录档位**——运行期**不向面板写 MADCTL、不手动改分辨率**（避免命令与颜色 DMA 并发冻结）。面板物理方向永久固定 `MADCTL=0x68`（284×240 横屏）。用户角度映射见 `lvgl_port.c` 的 `s_angle_to_lvrot[]`：ROT_90→0°、ROT_180→90°、ROT_270→180°、ROT_0→270° |
 | QSPI 时钟 | 写显存时钟 **23MHz**（当前量产取值）。实测 40MHz 花屏、30MHz 持续刷屏数秒后面板失锁；若换批次/改板出现刷屏冻结，依次降回 20/10MHz 定位，反向调高必须长时间刷屏验证 |
-| 中文字体 | 主界面用 **Noto Sans SC 子集 TTF**（`/spiffs/fonts/notosc_reg.ttf`、`notosc_bold.ttf`，GB2312 一级+二级 6763 字），由 `tools/fonts/make_fonts.py` 生成后烧入 storage 分区；运行期后台整读入 PSRAM，建 8 档字号（12/14/16/20/24/32/36/40px）×2 字重。启动页另有编进 app 的极小子集（约 197 字、34KB/字重，`make_splash_font.py`），首帧即完整中文。文件缺失时回退内置 montserrat14（仅 ASCII） |
+| 中文字体 | 主界面用 **Noto Sans SC 子集 TTF**（`/spiffs/fonts/notosc_reg.ttf`、`notosc_bold.ttf`，GB2312 一级+二级 6763 字），由 `tools/fonts/make_fonts.py` 生成后烧入 storage 分区；运行期后台整读入 PSRAM，建 8 档字号（12/14/16/20/24/28/34/40px）×2 字重。启动页另有编进 app 的极小子集（约 197 字、34KB/字重，`make_splash_font.py`），首帧即完整中文。文件缺失时回退内置 montserrat14（仅 ASCII） |
 | 撕裂同步 | IO48 为 LCD_TE，当前驱动未使用。显示缓冲复用由「异步传输 + 传输完成回调」保证：驱动内部注册 panel IO 的 color-done 回调，并导出 `lcd_nv3030b_register_flush_done_cb()` 供上层接收通知 |
 
 ## 6. 中断与内存约束（软件实现时必须遵守）

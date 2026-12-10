@@ -77,6 +77,9 @@ void sim_get_resolution(int *w, int *h);
 /** @brief 场景入口（实现在 sim_scenes.c；由 sim_main 调用） */
 void sim_run_scenes(void);
 
+/** @brief 触控目标自检（v0.6.10）：报告小于 40px 的可点击对象，纯信息输出 */
+void sim_audit_touch_targets(void);
+
 /* ---- 场景辅助：测量数据快照 ---- */
 
 /** @brief 设置模拟快照（电压/电流/功率/电能/温湿度/电池/运行秒数），供 UI 刷新使用 */
